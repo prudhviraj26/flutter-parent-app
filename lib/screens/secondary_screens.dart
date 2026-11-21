@@ -2149,12 +2149,61 @@ class EventDetailScreen extends StatelessWidget {
   }
 }
 
-// 11. Help Screen with Collapsible FAQs
-class HelpScreen extends StatelessWidget {
+// 11. Help Screen with Collapsible FAQs & Search
+class HelpScreen extends StatefulWidget {
   const HelpScreen({super.key});
 
   @override
+  State<HelpScreen> createState() => _HelpScreenState();
+}
+
+class _HelpScreenState extends State<HelpScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  bool _showAll = false;
+
+  // 10 Module-focused FAQs (Top 5 Critical upfront, 5 Non-critical under Show More)
+  final List<Map<String, dynamic>> _faqs = const [
+    // 5 Critical FAQs
+    {'qKey': 'faq_p1_q', 'aKey': 'faq_p1_a', 'isCritical': true},
+    {'qKey': 'faq_p2_q', 'aKey': 'faq_p2_a', 'isCritical': true},
+    {'qKey': 'faq_p5_q', 'aKey': 'faq_p5_a', 'isCritical': true},
+    {'qKey': 'faq_p6_q', 'aKey': 'faq_p6_a', 'isCritical': true},
+    {'qKey': 'faq_p7_q', 'aKey': 'faq_p7_a', 'isCritical': true},
+    // 5 Non-Critical FAQs
+    {'qKey': 'faq_p3_q', 'aKey': 'faq_p3_a', 'isCritical': false},
+    {'qKey': 'faq_p4_q', 'aKey': 'faq_p4_a', 'isCritical': false},
+    {'qKey': 'faq_p8_q', 'aKey': 'faq_p8_a', 'isCritical': false},
+    {'qKey': 'faq_p9_q', 'aKey': 'faq_p9_a', 'isCritical': false},
+    {'qKey': 'faq_p10_q', 'aKey': 'faq_p10_a', 'isCritical': false},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final query = _searchController.text.trim().toLowerCase();
+
+    // When searching, filter across ALL 10 FAQs
+    // When not searching, respect _showAll (5 critical vs all 10)
+    final filteredFaqs = _faqs.where((faq) {
+      if (query.isEmpty) {
+        return _showAll ? true : (faq['isCritical'] == true);
+      }
+      final q = (faq['qKey'] as String).tr().toLowerCase();
+      final a = (faq['aKey'] as String).tr().toLowerCase();
+      return q.contains(query) || a.contains(query);
+    }).toList();
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -2171,11 +2220,39 @@ class HelpScreen extends StatelessWidget {
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. Frequently Asked Questions Card
+            // Search Input Bar
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1)),
+                ],
+              ),
+              child: TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'searchFaqsHint'.tr(),
+                  hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+                  prefixIcon: const Icon(LucideIcons.search, color: AppColors.textMuted, size: 20),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(LucideIcons.x, color: AppColors.textMuted, size: 18),
+                          onPressed: () => _searchController.clear(),
+                        )
+                      : null,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // FAQs Card
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -2184,30 +2261,74 @@ class HelpScreen extends StatelessWidget {
                   BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2)),
                 ],
               ),
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'faq'.tr(),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textMain),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'faq'.tr(),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textMain),
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  _buildFaqItem('faq_attendance_q'.tr(), 'faq_attendance_a'.tr()),
-                  const Divider(color: AppColors.border, height: 1),
-                  _buildFaqItem('faq_homework_q'.tr(), 'faq_homework_a'.tr()),
-                  const Divider(color: AppColors.border, height: 1),
-                  _buildFaqItem('faq_chat_q'.tr(), 'faq_chat_a'.tr()),
-                  const Divider(color: AppColors.border, height: 1),
-                  _buildFaqItem('faq_fees_q'.tr(), 'faq_fees_a'.tr()),
-                  const Divider(color: AppColors.border, height: 1),
-                  _buildFaqItem('faq_switcher_q'.tr(), 'faq_switcher_a'.tr()),
+                  if (filteredFaqs.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: Center(
+                        child: Text(
+                          'noFaqsFound'.tr(),
+                          style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+                        ),
+                      ),
+                    )
+                  else
+                    ...List.generate(filteredFaqs.length, (index) {
+                      final faq = filteredFaqs[index];
+                      final isLast = index == filteredFaqs.length - 1;
+                      return Column(
+                        children: [
+                          _buildFaqItem((faq['qKey'] as String).tr(), (faq['aKey'] as String).tr()),
+                          if (!isLast) const Divider(color: AppColors.border, height: 1),
+                        ],
+                      );
+                    }),
+
+                  // "Show More FAQs" / "Show Fewer FAQs" Toggle Button (Only when search is empty)
+                  if (query.isEmpty) ...[
+                    const SizedBox(height: 12),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: () => setState(() => _showAll = !_showAll),
+                        icon: Icon(
+                          _showAll ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                          color: AppColors.primaryTeal,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _showAll ? 'showFewerFaqs'.tr() : 'showMoreFaqs'.tr(),
+                          style: const TextStyle(
+                            color: AppColors.primaryTeal,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          backgroundColor: AppColors.primaryTeal.withValues(alpha: 0.08),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
             const SizedBox(height: 20),
 
-            // 2. Contact Support Card
+            // Contact Support Card
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -2220,20 +2341,48 @@ class HelpScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'contactSupport'.tr(),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textMain),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryTeal.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(LucideIcons.headset, color: AppColors.primaryTeal, size: 20),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'contactSupport'.tr(),
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textMain),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'contactSchoolOffice'.tr(),
+                              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
+                  const Divider(color: AppColors.border, height: 1),
                   ListTile(
-                    leading: const Icon(LucideIcons.phone, color: AppColors.primaryTeal),
-                    title: const Text('+91 22 1234 5678', style: TextStyle(color: AppColors.textMain, fontWeight: FontWeight.w500)),
+                    leading: const Icon(LucideIcons.phone, color: AppColors.primaryTeal, size: 20),
+                    title: const Text('+91 22 1234 5678', style: TextStyle(color: AppColors.textMain, fontWeight: FontWeight.w500, fontSize: 13)),
                     contentPadding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
                   ),
                   ListTile(
-                    leading: const Icon(LucideIcons.mail, color: AppColors.primaryTeal),
-                    title: const Text('support@veyhoschool.edu.in', style: TextStyle(color: AppColors.textMain, fontWeight: FontWeight.w500)),
+                    leading: const Icon(LucideIcons.mail, color: AppColors.primaryTeal, size: 20),
+                    title: const Text('support@veyhoschool.edu.in', style: TextStyle(color: AppColors.textMain, fontWeight: FontWeight.w500, fontSize: 13)),
                     contentPadding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
                   ),
                 ],
               ),
@@ -2246,19 +2395,23 @@ class HelpScreen extends StatelessWidget {
 
   Widget _buildFaqItem(String question, String answer) {
     return Theme(
-      data: ThemeData().copyWith(dividerColor: Colors.transparent),
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
         title: Text(
           question,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textMain),
+          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textMain),
         ),
-        iconColor: AppColors.textMuted,
+        iconColor: AppColors.primaryTeal,
         collapsedIconColor: AppColors.textMuted,
         childrenPadding: const EdgeInsets.only(bottom: 12, left: 16, right: 16),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         children: [
-          Text(
-            answer,
-            style: const TextStyle(fontSize: 13, color: AppColors.textMuted, height: 1.5),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              answer,
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.45),
+            ),
           ),
         ],
       ),

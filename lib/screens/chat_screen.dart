@@ -414,6 +414,7 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
   int _charCount = 0;
   AppState? _appState;
   double _previousBottomInset = 0.0;
+  bool _showScrollToBottom = false;
 
   @override
   void didChangeDependencies() {
@@ -429,6 +430,9 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
     NotificationNavigationService.activeTeacherId = widget.teacher.id;
     NotificationNavigationService.activeChatThreadId = widget.teacher.threadId ?? widget.teacher.id;
 
+    // Track scroll position to show/hide "scroll to latest" button
+    _scrollController.addListener(_onScrollChanged);
+
     // Mark conversation read on enter
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -437,15 +441,12 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
       if (widget.teacher.messages.isEmpty) {
         appState.fetchChatForActiveChild();
       }
-      _scrollToBottom(delayMs: 100);
-      _scrollToBottom(delayMs: 300);
     });
 
-    // Auto-scroll to latest message when keyboard pops up
+    // Auto-scroll to latest message when keyboard pops up if user is near bottom
     _focusNode.addListener(() {
-      if (_focusNode.hasFocus) {
-        _scrollToBottom(delayMs: 150);
-        _scrollToBottom(delayMs: 350);
+      if (_focusNode.hasFocus && _scrollController.hasClients && _scrollController.offset < 200) {
+        _scrollToBottom(delayMs: 100);
       }
     });
 
@@ -466,12 +467,23 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
     });
   }
 
+  void _onScrollChanged() {
+    if (!_scrollController.hasClients) return;
+    final show = _scrollController.offset > 250;
+    if (show != _showScrollToBottom && mounted) {
+      setState(() {
+        _showScrollToBottom = show;
+      });
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     NotificationNavigationService.activeChatThreadId = null;
     NotificationNavigationService.activeTeacherId = null;
     _smartPollTimer?.cancel();
+    _scrollController.removeListener(_onScrollChanged);
     _msgController.dispose();
     _scrollController.dispose();
     _focusNode.dispose();
@@ -484,22 +496,29 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
     super.didChangeMetrics();
     final bottomInset = WidgetsBinding.instance.platformDispatcher.views.first.viewInsets.bottom;
     if (bottomInset > _previousBottomInset && bottomInset > 100) {
-      // Virtual keyboard expanded: trigger dual-phase auto-scroll
-      _scrollToBottom(delayMs: 100);
-      _scrollToBottom(delayMs: 350);
+      // Virtual keyboard expanded: keep latest message in view if user was near bottom
+      if (_scrollController.hasClients && _scrollController.offset < 200) {
+        _scrollToBottom(delayMs: 100);
+      }
     }
     _previousBottomInset = bottomInset;
   }
 
-  void _scrollToBottom({int delayMs = 150}) {
-    Timer(Duration(milliseconds: delayMs), () {
+  void _scrollToBottom({int delayMs = 0}) {
+    void execute() {
       if (!mounted || !_scrollController.hasClients) return;
       _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
+        0.0,
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOutQuad,
       );
-    });
+    }
+
+    if (delayMs > 0) {
+      Timer(Duration(milliseconds: delayMs), execute);
+    } else {
+      execute();
+    }
   }
 
   void _sendMessage() {
@@ -635,128 +654,161 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
 
           // Message Thread List
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => FocusScope.of(context).unfocus(),
-              child: ListView.builder(
-                controller: _scrollController,
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                itemCount: messages.length,
-              itemBuilder: (context, idx) {
-                final message = messages[idx];
-                final isMe = message.sender == 'parent';
-                final isDeleted = message.isDeleted;
+            child: Stack(
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => FocusScope.of(context).unfocus(),
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    reverse: true,
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    itemCount: messages.length,
+                    itemBuilder: (context, idx) {
+                      final k = messages.length - 1 - idx;
+                      final message = messages[k];
+                      final isMe = message.sender == 'parent';
+                      final isDeleted = message.isDeleted;
 
-                final currDate = _parseMessageDate(message.timestamp);
-                bool showDateSeparator = false;
-                if (currDate != null) {
-                  if (idx == 0) {
-                    showDateSeparator = true;
-                  } else {
-                    final prevDate = _parseMessageDate(messages[idx - 1].timestamp);
-                    if (prevDate == null ||
-                        prevDate.year != currDate.year ||
-                        prevDate.month != currDate.month ||
-                        prevDate.day != currDate.day) {
-                      showDateSeparator = true;
-                    }
-                  }
-                }
+                      final currDate = _parseMessageDate(message.timestamp);
+                      bool showDateSeparator = false;
+                      if (currDate != null) {
+                        if (k == 0) {
+                          showDateSeparator = true;
+                        } else {
+                          final prevDate = _parseMessageDate(messages[k - 1].timestamp);
+                          if (prevDate == null ||
+                              prevDate.year != currDate.year ||
+                              prevDate.month != currDate.month ||
+                              prevDate.day != currDate.day) {
+                            showDateSeparator = true;
+                          }
+                        }
+                      }
 
-                final bubble = GestureDetector(
-                  onLongPress: isMe && !isDeleted ? () => _handleDeleteMessage(message) : null,
-                  child: Align(
-                    alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      constraints: BoxConstraints(
-                        maxWidth: MediaQuery.of(context).size.width * 0.78,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDeleted
-                            ? Colors.grey.shade200
-                            : (isMe ? AppColors.primaryTeal : Colors.white),
-                        borderRadius: BorderRadius.only(
-                          topLeft: const Radius.circular(16),
-                          topRight: const Radius.circular(16),
-                          bottomLeft: Radius.circular(isMe ? 16 : 4),
-                          bottomRight: Radius.circular(isMe ? 4 : 16),
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 2,
-                            offset: Offset(0, 1),
-                          )
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                        children: [
-                          if (isDeleted)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(LucideIcons.ban, size: 13, color: Colors.grey.shade600),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'This message was deleted',
-                                  style: TextStyle(
-                                    color: Colors.grey.shade600,
-                                    fontSize: 13,
-                                    fontStyle: FontStyle.italic,
-                                  ),
-                                ),
-                              ],
-                            )
-                          else
-                            Text(
-                              message.text,
-                              style: TextStyle(
-                                color: isMe ? Colors.white : AppColors.textMain,
-                                fontSize: 14,
-                                height: 1.3,
-                              ),
+                      final bubble = GestureDetector(
+                        onLongPress: isMe && !isDeleted ? () => _handleDeleteMessage(message) : null,
+                        child: Align(
+                          alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            constraints: BoxConstraints(
+                              maxWidth: MediaQuery.of(context).size.width * 0.78,
                             ),
-                          const SizedBox(height: 4),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _formatMessageTimestamp(message.timestamp),
-                                style: TextStyle(
-                                  color: isMe ? Colors.white70 : AppColors.textMuted,
-                                  fontSize: 10,
-                                ),
+                            decoration: BoxDecoration(
+                              color: isDeleted
+                                  ? Colors.grey.shade200
+                                  : (isMe ? AppColors.primaryTeal : Colors.white),
+                              borderRadius: BorderRadius.only(
+                                topLeft: const Radius.circular(16),
+                                topRight: const Radius.circular(16),
+                                bottomLeft: Radius.circular(isMe ? 16 : 4),
+                                bottomRight: Radius.circular(isMe ? 4 : 16),
                               ),
-                              if (isMe && !isDeleted) ...[
-                                const SizedBox(width: 4),
-                                _buildWhatsAppStatusIcon(message.status),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black12,
+                                  blurRadius: 2,
+                                  offset: Offset(0, 1),
+                                )
                               ],
-                            ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                              children: [
+                                if (isDeleted)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(LucideIcons.ban, size: 13, color: Colors.grey.shade600),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'This message was deleted',
+                                        style: TextStyle(
+                                          color: Colors.grey.shade600,
+                                          fontSize: 13,
+                                          fontStyle: FontStyle.italic,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                else
+                                  Text(
+                                    message.text,
+                                    style: TextStyle(
+                                      color: isMe ? Colors.white : AppColors.textMain,
+                                      fontSize: 14,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _formatMessageTimestamp(message.timestamp),
+                                      style: TextStyle(
+                                        color: isMe ? Colors.white70 : AppColors.textMuted,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                    if (isMe && !isDeleted) ...[
+                                      const SizedBox(width: 4),
+                                      _buildWhatsAppStatusIcon(message.status),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
+                        ),
+                      );
+
+                      if (showDateSeparator && currDate != null) {
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildDateSeparator(currDate),
+                            bubble,
+                          ],
+                        );
+                      }
+                      return bubble;
+                    },
+                  ),
+                ),
+                if (_showScrollToBottom)
+                  Positioned(
+                    right: 16,
+                    bottom: 12,
+                    child: Material(
+                      elevation: 4,
+                      shape: const CircleBorder(),
+                      color: Colors.white,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => _scrollToBottom(),
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppColors.primaryTeal.withValues(alpha: 0.2)),
+                          ),
+                          child: const Icon(
+                            LucideIcons.chevronDown,
+                            size: 20,
+                            color: AppColors.primaryTeal,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                );
-
-                if (showDateSeparator && currDate != null) {
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildDateSeparator(currDate),
-                      bubble,
-                    ],
-                  );
-                }
-                return bubble;
-              },
+              ],
             ),
           ),
-        ),
 
           // Message Input Field Bar
           Container(

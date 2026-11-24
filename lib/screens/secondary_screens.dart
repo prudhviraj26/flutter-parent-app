@@ -9,6 +9,7 @@ import '../constants/colors.dart';
 import '../widgets/safe_back_scope.dart';
 import '../widgets/coming_soon_placeholder.dart';
 import '../services/gallery_local_store.dart';
+import 'package:url_launcher/url_launcher.dart';
 export 'health_records_screen.dart';
 export 'holidays_screen.dart';
 
@@ -430,7 +431,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                     width: double.infinity,
                                     child: album.coverPhoto.isNotEmpty
                                         ? VeyhoCachedImage(
-                                            mediaId: '${album.id}_cover',
+                                            mediaId: album.coverPhotoId.isNotEmpty
+                                                ? album.coverPhotoId
+                                                : (album.photos.isNotEmpty ? album.photos.first.id : '${album.id}_cover'),
                                             url: album.coverPhoto,
                                             eventDate: album.eventDate,
                                             isThumbnail: true,
@@ -822,6 +825,63 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
             },
             itemBuilder: (context, index) {
               final photo = widget.photos[index];
+              if (photo.isVideo) {
+                return Center(
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      VeyhoCachedImage(
+                        mediaId: photo.id,
+                        url: photo.thumbnailUrl.isNotEmpty ? photo.thumbnailUrl : photo.url,
+                        eventDate: widget.eventDate,
+                        isThumbnail: true,
+                        fit: BoxFit.contain,
+                      ),
+                      GestureDetector(
+                        onTap: () async {
+                          final uri = Uri.parse(photo.url);
+                          if (await canLaunchUrl(uri)) {
+                            await launchUrl(uri, mode: LaunchMode.externalApplication);
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: const Color(0xA6000000),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white70, width: 2),
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 52,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 30,
+                        child: ElevatedButton.icon(
+                          onPressed: () async {
+                            final uri = Uri.parse(photo.url);
+                            if (await canLaunchUrl(uri)) {
+                              await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            }
+                          },
+                          icon: const Icon(LucideIcons.play, size: 16),
+                          label: const Text('Play Video', style: TextStyle(fontWeight: FontWeight.w700)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1565D8),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                            elevation: 4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
               return InteractiveViewer(
                 minScale: 1.0,
                 maxScale: 4.0,
@@ -2294,9 +2354,57 @@ class _HelpScreenState extends State<HelpScreen> {
                       );
                     }),
 
+                  // Contact Support Banner (ONLY visible when user clicks "Show More FAQs" and expands full list)
+                  if (_showAll) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryTeal.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.primaryTeal.withValues(alpha: 0.15)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.support_agent_rounded, color: AppColors.primaryTeal, size: 24),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  context.locale.languageCode == 'en'
+                                      ? 'Need More Help?'
+                                      : 'needMoreHelp'.tr(),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: AppColors.primaryTeal,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  context.locale.languageCode == 'en'
+                                      ? 'Contact school administration office or email support@veyho.com'
+                                      : 'contactSchoolOffice'.tr(),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF4B5563),
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
                   // "Show More FAQs" / "Show Fewer FAQs" Toggle Button (Only when search is empty)
                   if (query.isEmpty) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     Center(
                       child: TextButton.icon(
                         onPressed: () => setState(() => _showAll = !_showAll),
@@ -2323,67 +2431,6 @@ class _HelpScreenState extends State<HelpScreen> {
                       ),
                     ),
                   ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Contact Support Card
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: const [
-                  BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2)),
-                ],
-              ),
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryTeal.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(LucideIcons.headset, color: AppColors.primaryTeal, size: 20),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'contactSupport'.tr(),
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textMain),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'contactSchoolOffice'.tr(),
-                              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const Divider(color: AppColors.border, height: 1),
-                  ListTile(
-                    leading: const Icon(LucideIcons.phone, color: AppColors.primaryTeal, size: 20),
-                    title: const Text('+91 22 1234 5678', style: TextStyle(color: AppColors.textMain, fontWeight: FontWeight.w500, fontSize: 13)),
-                    contentPadding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  ListTile(
-                    leading: const Icon(LucideIcons.mail, color: AppColors.primaryTeal, size: 20),
-                    title: const Text('support@veyhoschool.edu.in', style: TextStyle(color: AppColors.textMain, fontWeight: FontWeight.w500, fontSize: 13)),
-                    contentPadding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                  ),
                 ],
               ),
             ),

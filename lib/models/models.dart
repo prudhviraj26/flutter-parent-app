@@ -55,7 +55,7 @@ class Child {
       penNo: (json['penNo'] ?? '—').toString(),
       studentId: (json['studentId'] ?? '').toString(),
       photoUrl: json['photoUrl'] as String?,
-      rollNumber: json['rollNumber'] as String?,
+      rollNumber: (json['rollNumber'] ?? json['rollNo'] ?? json['roll_number'] ?? json['roll_no'])?.toString(),
     );
   }
 
@@ -883,6 +883,7 @@ class Album {
   final String eventDate;
   final String location;
   final String coverPhoto;
+  final String coverPhotoId;
   final int? _photoCount;
   final List<Photo> photos;
 
@@ -894,9 +895,11 @@ class Album {
     this.eventDate = '',
     this.location = '',
     required this.coverPhoto,
+    String? coverPhotoId,
     int? photoCount,
     required this.photos,
   })  : eventId = eventId ?? id,
+        coverPhotoId = coverPhotoId ?? (photos.isNotEmpty ? photos.first.id : ''),
         _photoCount = photoCount ?? photos.length;
 
   int get photoCount => _photoCount ?? photos.length;
@@ -915,6 +918,7 @@ class Album {
       eventDate: json['eventDate'] as String? ?? '',
       location: json['location'] as String? ?? '',
       coverPhoto: json['coverPhoto'] as String? ?? (pts.isNotEmpty ? pts.first.thumbnailUrl : ''),
+      coverPhotoId: json['coverPhotoId'] as String? ?? (pts.isNotEmpty ? pts.first.id : ''),
       photoCount: (json['mediaCount'] as num?)?.toInt() ?? (json['photoCount'] as num?)?.toInt() ?? pts.length,
       photos: pts,
     );
@@ -929,6 +933,7 @@ class Album {
       'eventDate': eventDate,
       'location': location,
       'coverPhoto': coverPhoto,
+      'coverPhotoId': coverPhotoId,
       'photoCount': photoCount,
       'photos': photos.map((e) => e.toJson()).toList(),
     };

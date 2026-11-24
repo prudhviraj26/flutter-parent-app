@@ -72,7 +72,7 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
   Future<void> _loadUpdates() async {
     final appState = Provider.of<AppState>(context, listen: false);
     if (appState.currentChild.id.isNotEmpty) {
-      await appState.fetchClassUpdates(appState.currentChild.id);
+      await appState.fetchClassUpdates(appState.currentChild.id, forceFull: true);
     }
   }
 
@@ -199,7 +199,6 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
     final bgIconColor = isHomework ? const Color(0xFFECFDF5) : const Color(0xFFEFF6FF);
     final borderIconColor = isHomework ? const Color(0xFFA7F3D0) : const Color(0xFFBFDBFE);
     final iconData = isHomework ? LucideIcons.bookOpen : LucideIcons.fileText;
-    final typeLabel = isHomework ? 'homeWork'.tr() : 'classWork'.tr();
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -293,26 +292,92 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  // Type, NEW Tag & Date
+                                  // Row 1: Title on the top + Attachment badge on the right
                                   Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: isUnread ? bgIconColor : const Color(0xFFF1F5F9),
-                                          borderRadius: BorderRadius.circular(6),
-                                          border: Border.all(
-                                            color: isUnread ? borderIconColor : const Color(0xFFE2E8F0),
-                                            width: 0.8,
+                                      Expanded(
+                                        child: Text(
+                                          update.title.isNotEmpty ? '${update.subject}: ${update.title}' : update.subject,
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: isUnread ? FontWeight.w800 : FontWeight.w600,
+                                            color: isUnread ? AppColors.textMain : const Color(0xFF334155),
+                                            height: 1.25,
+                                          ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (update.attachments.isNotEmpty) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF1F5F9),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                LucideIcons.paperclip,
+                                                size: 12,
+                                                color: Color(0xFF475569),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                '${update.attachments.length}',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFF475569),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        child: Text(
-                                          typeLabel,
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: isUnread ? themeColor : const Color(0xFF64748B),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+
+                                  // Row 2: "By : Teacher" • 📅 Date + NEW badge
+                                  Row(
+                                    children: [
+                                      if (update.teacher.isNotEmpty) ...[
+                                        Flexible(
+                                          child: Text(
+                                            'By : ${update.teacher}',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: isUnread ? themeColor : const Color(0xFF64748B),
+                                              fontWeight: isUnread ? FontWeight.bold : FontWeight.w600,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        const Text(
+                                          '•',
+                                          style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                                        ),
+                                        const SizedBox(width: 5),
+                                      ],
+                                      const Icon(
+                                        LucideIcons.calendar,
+                                        size: 11,
+                                        color: Color(0xFF94A3B8),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        update.date,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B),
+                                          fontWeight: FontWeight.w500,
                                         ),
                                       ),
                                       if (isUnread) ...[
@@ -338,38 +403,10 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
                                           ),
                                         ),
                                       ],
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        update.date,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: isUnread ? AppColors.textMuted : const Color(0xFF94A3B8),
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
                                     ],
-                                  ),
-                                  const SizedBox(height: 5),
-                                  // Subject & Title
-                                  Text(
-                                    update.title.isNotEmpty ? '${update.subject}: ${update.title}' : update.subject,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: isUnread ? FontWeight.w800 : FontWeight.w600,
-                                      color: isUnread ? AppColors.textMain : const Color(0xFF334155),
-                                      height: 1.25,
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              LucideIcons.chevronRight,
-                              size: 16,
-                              color: isUnread ? AppColors.textMuted : const Color(0xFF94A3B8),
                             ),
                           ],
                         ),
@@ -386,56 +423,6 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
                             ),
                           ),
                         ],
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            // Teacher Name
-                            Row(
-                              children: [
-                                Icon(
-                                  LucideIcons.user,
-                                  size: 12,
-                                  color: isUnread ? AppColors.textMuted : const Color(0xFF94A3B8),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${'by'.tr()} ${update.teacher}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: isUnread ? AppColors.textMuted : const Color(0xFF94A3B8),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Spacer(),
-                            // Attachments Pill
-                            if (update.attachments.isNotEmpty)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEFF6FF),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: const Color(0xFFBFDBFE)),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(LucideIcons.paperclip, size: 12, color: Color(0xFF1D4ED8)),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      '${update.attachments.length} ${update.attachments.length == 1 ? 'file' : 'files'}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF1D4ED8),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
                       ],
                     ),
                   ),

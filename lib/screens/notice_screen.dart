@@ -57,7 +57,7 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
 
   Future<void> _loadNotices() async {
     final appState = Provider.of<AppState>(context, listen: false);
-    await appState.fetchNotices(appState.currentChild.id);
+    await appState.fetchNotices(appState.currentChild.id, forceFull: true);
   }
 
   String _getFilterLabel(NoticeFilterType filter) {
@@ -84,15 +84,6 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
       case NoticeFilterType.classNotice:
         return LucideIcons.users;
     }
-  }
-
-  String _formatNoticeSubtitle(Notice notice) {
-    final catName = notice.isSchoolNotice ? 'schoolNotice'.tr() : 'classNotice'.tr();
-    final dt = notice.dateTime;
-    final dateStr = dt.millisecondsSinceEpoch > 0
-        ? DateFormat('yyyy-MM-dd').format(dt)
-        : notice.date;
-    return '$catName • $dateStr';
   }
 
   Widget _buildFilterChips(List<Notice> allNotices, AppState appState) {
@@ -296,13 +287,84 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          notice.title,
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: isUnread ? FontWeight.w800 : FontWeight.w600,
+                                            color: isUnread ? AppColors.textMain : const Color(0xFF334155),
+                                            height: 1.25,
+                                          ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (notice.displayAttachments.isNotEmpty) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF1F5F9),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                LucideIcons.paperclip,
+                                                size: 12,
+                                                color: Color(0xFF475569),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                '${notice.displayAttachments.length}',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFF475569),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
                                     children: [
                                       Text(
-                                        _formatNoticeSubtitle(notice),
+                                        notice.isSchoolNotice ? 'schoolNotice'.tr() : 'classNotice'.tr(),
                                         style: TextStyle(
                                           color: isUnread ? themeColor : const Color(0xFF64748B),
                                           fontSize: 11,
                                           fontWeight: isUnread ? FontWeight.bold : FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      const Text(
+                                        '•',
+                                        style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      const Icon(
+                                        LucideIcons.calendar,
+                                        size: 11,
+                                        color: Color(0xFF94A3B8),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        notice.dateTime.millisecondsSinceEpoch > 0
+                                            ? DateFormat('yyyy-MM-dd').format(notice.dateTime)
+                                            : notice.date,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B),
+                                          fontWeight: FontWeight.w500,
                                         ),
                                       ),
                                       if (isUnread) ...[
@@ -330,26 +392,8 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
                                       ],
                                     ],
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    notice.title,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: isUnread ? FontWeight.w800 : FontWeight.w600,
-                                      color: isUnread ? AppColors.textMain : const Color(0xFF334155),
-                                      height: 1.25,
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              LucideIcons.chevronRight,
-                              size: 16,
-                              color: isUnread ? AppColors.textMuted : const Color(0xFF94A3B8),
                             ),
                           ],
                         ),
@@ -364,32 +408,7 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
                             height: 1.45,
                           ),
                         ),
-                        if (notice.displayAttachments.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFBFDBFE)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(LucideIcons.paperclip, size: 12, color: Color(0xFF1D4ED8)),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${notice.displayAttachments.length} ${notice.displayAttachments.length == 1 ? 'file' : 'files'} attached',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF1D4ED8),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ] else if (notice.isGalleryNotice) ...[
+                        if (notice.isGalleryNotice) ...[
                           const SizedBox(height: 10),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

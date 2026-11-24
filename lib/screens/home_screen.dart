@@ -295,6 +295,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: RefreshIndicator(
               color: AppColors.primaryTeal,
               onRefresh: () async {
+                await appState.fetchLiveProfile();
                 await appState.fetchLiveChildData(currentChild.id);
               },
               child: SingleChildScrollView(

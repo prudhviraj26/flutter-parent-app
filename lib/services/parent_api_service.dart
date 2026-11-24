@@ -1,5 +1,16 @@
+import 'dart:io';
 import 'api_service.dart';
 import '../models/models.dart';
+
+class ChildBroadcastSyncResult {
+  final List<dynamic> notices;
+  final List<dynamic> classUpdates;
+
+  ChildBroadcastSyncResult({
+    required this.notices,
+    required this.classUpdates,
+  });
+}
 
 class ParentApiService {
   /// Fetch parent profile and list of linked children
@@ -9,6 +20,40 @@ class ParentApiService {
       return response;
     }
     throw Exception('Failed to load parent profile');
+  }
+
+  /// Unified fetch for child notices & class updates (supports delta sync & dateFrom)
+  static Future<ChildBroadcastSyncResult> getChildBroadcastsUnified(
+    String studentId, {
+    String? since,
+    String? dateFrom,
+    int? pageSize,
+  }) async {
+    String endpoint = '/parent/children/$studentId/broadcasts';
+    final queryParams = <String>[];
+    if (since != null && since.isNotEmpty) {
+      queryParams.add('since=${Uri.encodeComponent(since)}');
+    }
+    if (dateFrom != null && dateFrom.isNotEmpty) {
+      queryParams.add('dateFrom=${Uri.encodeComponent(dateFrom)}');
+    }
+    if (pageSize != null) {
+      queryParams.add('pageSize=$pageSize');
+    }
+    if (queryParams.isNotEmpty) {
+      endpoint += '?${queryParams.join('&')}';
+    }
+
+    final response = await ApiService.get(endpoint);
+    if (response is Map<String, dynamic>) {
+      final notices = response['notices'] as List<dynamic>? ?? [];
+      final classUpdates = response['classUpdates'] as List<dynamic>? ?? [];
+      return ChildBroadcastSyncResult(
+        notices: notices,
+        classUpdates: classUpdates,
+      );
+    }
+    throw Exception('Failed to load child broadcasts');
   }
 
   /// Fetch child attendance
@@ -42,8 +87,20 @@ class ParentApiService {
   }
 
   /// Fetch notices / broadcasts for student
-  static Future<List<dynamic>> getChildNotices(String studentId) async {
-    final response = await ApiService.get('/parent/children/$studentId/notices');
+  static Future<List<dynamic>> getChildNotices(
+    String studentId, {
+    String? since,
+    String? dateFrom,
+    int? pageSize,
+  }) async {
+    String endpoint = '/parent/children/$studentId/notices';
+    final queryParams = <String>[];
+    if (since != null && since.isNotEmpty) queryParams.add('since=${Uri.encodeComponent(since)}');
+    if (dateFrom != null && dateFrom.isNotEmpty) queryParams.add('dateFrom=${Uri.encodeComponent(dateFrom)}');
+    if (pageSize != null) queryParams.add('pageSize=$pageSize');
+    if (queryParams.isNotEmpty) endpoint += '?${queryParams.join('&')}';
+
+    final response = await ApiService.get(endpoint);
     if (response is List) {
       return response;
     }
@@ -51,9 +108,21 @@ class ParentApiService {
   }
 
   /// Fetch class updates (homework & classwork) for student
-  static Future<List<dynamic>> getChildClassUpdates(String studentId) async {
+  static Future<List<dynamic>> getChildClassUpdates(
+    String studentId, {
+    String? since,
+    String? dateFrom,
+    int? pageSize,
+  }) async {
     try {
-      final response = await ApiService.get('/parent/children/$studentId/class-updates');
+      String endpoint = '/parent/children/$studentId/class-updates';
+      final queryParams = <String>[];
+      if (since != null && since.isNotEmpty) queryParams.add('since=${Uri.encodeComponent(since)}');
+      if (dateFrom != null && dateFrom.isNotEmpty) queryParams.add('dateFrom=${Uri.encodeComponent(dateFrom)}');
+      if (pageSize != null) queryParams.add('pageSize=$pageSize');
+      if (queryParams.isNotEmpty) endpoint += '?${queryParams.join('&')}';
+
+      final response = await ApiService.get(endpoint);
       if (response is List) {
         return response;
       }
@@ -193,6 +262,23 @@ class ParentApiService {
       return response.map((json) => Album.fromJson(json as Map<String, dynamic>)).toList();
     }
     return [];
+  }
+
+  /// Upload child profile photo
+  static Future<Map<String, dynamic>?> uploadChildPhoto(String studentId, File file) async {
+    try {
+      final response = await ApiService.uploadMultipart(
+        '/parent/children/$studentId/photo',
+        file: file,
+        fieldName: 'photo',
+      );
+      if (response is Map<String, dynamic>) {
+        return response;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 }
 

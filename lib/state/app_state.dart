@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
@@ -43,14 +44,14 @@ class AppState extends ChangeNotifier {
   Set<String> get readNoticeIds => _readNoticeIds;
   bool isNoticeRead(String id) => _readNoticeIds.contains(id);
   int get unreadNoticesCount => notices.where((n) => !isNoticeRead(n.id)).length;
-  Map<String, List<ClassUpdate>> _classUpdatesDb = {};
+  final Map<String, List<ClassUpdate>> _classUpdatesDb = {};
   Set<String> _readClassUpdateIds = {};
   Set<String> get readClassUpdateIds => _readClassUpdateIds;
   bool isClassUpdateRead(String id) => _readClassUpdateIds.contains(id);
   int get unreadClassUpdatesCount => classUpdates.where((u) => !isClassUpdateRead(u.id)).length;
-  Map<String, List<Teacher>> _teachersDb = {};
-  Map<String, Attendance> _attendanceDb = {};
-  Map<String, List<Event>> _eventsDb = {};
+  final Map<String, List<Teacher>> _teachersDb = {};
+  final Map<String, Attendance> _attendanceDb = {};
+  final Map<String, List<Event>> _eventsDb = {};
   bool _isEventsLoading = false;
   bool get isEventsLoading => _isEventsLoading;
   final Map<String, HealthRecord> _healthRecordsDb = {};
@@ -58,7 +59,7 @@ class AppState extends ChangeNotifier {
   bool get isHealthLoading => _isHealthLoading;
   HealthRecord getChildHealthRecord(String studentId) =>
       _healthRecordsDb[studentId] ?? HealthRecord.empty(studentId);
-  Map<String, Fee> _feesDb = {};
+  final Map<String, Fee> _feesDb = {};
   List<Album> _albumsDb = [];
   final Map<String, List<Album>> _childAlbumsDb = {};
   bool _isGalleryLoading = false;
@@ -72,8 +73,8 @@ class AppState extends ChangeNotifier {
   bool _isHolidaysLoading = false;
   bool get isHolidaysLoading => _isHolidaysLoading;
 
-  List<ExamResult> _examResultsDb = [];
-  Map<String, List<Book>> _booksDb = {};
+  final List<ExamResult> _examResultsDb = [];
+  final Map<String, List<Book>> _booksDb = {};
 
   bool _mustChangePassword = false;
 
@@ -163,7 +164,12 @@ class AppState extends ChangeNotifier {
       final refreshed = await ApiService.refreshTokenSilently();
       if (refreshed) {
         _loggedIn = true;
-        fetchLiveProfile();
+        // Silent session re-hydration: Proactively pull ground-truth profile so new fields/models reflect immediately
+        try {
+          await fetchLiveProfile().timeout(const Duration(seconds: 4));
+        } catch (_) {
+          fetchLiveProfile();
+        }
         return AuthBootstrapResult.authenticated;
       }
     } catch (e) {
@@ -180,9 +186,42 @@ class AppState extends ChangeNotifier {
     return AuthBootstrapResult.unauthenticated;
   }
 
+  /// Automated cache invalidation & migration hook triggered when APK is upgraded
+  Future<void> _checkAppVersionUpgrade() async {
+    try {
+      final packageInfo = await PackageInfo.fromPlatform();
+      final currentBuild = '${packageInfo.version}+${packageInfo.buildNumber}';
+      final storedBuild = _prefs?.getString('veyho_app_build_version');
+
+      if (storedBuild != currentBuild) {
+        debugPrint('[AppUpgrade] Parent App update detected: $storedBuild -> $currentBuild');
+
+        // 1. Wipe stale delta sync watermarks to force full fresh sync of broadcasts and notices
+        final keys = _prefs?.getKeys() ?? <String>{};
+        for (final key in keys) {
+          if (key.startsWith('veyho_last_child_broadcast_sync_') ||
+              key.startsWith('veyho_last_broadcast_sync_') ||
+              key.startsWith('veyho_last_sync_')) {
+            await _prefs?.remove(key);
+          }
+        }
+
+        // 2. Clear stale cached broadcasts so cards re-render cleanly
+        await _prefs?.remove('cached_child_broadcasts');
+
+        // 3. Update stored build version
+        await _prefs?.setString('veyho_app_build_version', currentBuild);
+        debugPrint('[AppUpgrade] Cache migration complete for build $currentBuild');
+      }
+    } catch (e) {
+      debugPrint('[AppUpgrade] Version check error: $e');
+    }
+  }
+
   // Load preferences from local storage
   Future<void> _initPreferences() async {
     _prefs = await SharedPreferences.getInstance();
+    await _checkAppVersionUpgrade();
 
     // Load language preference
     _language = _prefs?.getString('veyho_app_language') ?? 'en';
@@ -249,6 +288,26 @@ class AppState extends ChangeNotifier {
       }
     }
 
+    // Load cached academic years
+    final cachedYearsJson = _prefs?.getString('veyho_cached_academic_years');
+    if (cachedYearsJson != null && cachedYearsJson.isNotEmpty) {
+      try {
+        final List decoded = json.decode(cachedYearsJson);
+        _academicYears = decoded
+            .map((y) => AcademicYearItem.fromJson(y as Map<String, dynamic>))
+            .toList();
+        if (_academicYears.isNotEmpty) {
+          final current = _academicYears.firstWhere(
+            (y) => y.isCurrent,
+            orElse: () => _academicYears.first,
+          );
+          _selectedAcademicYearId = current.id;
+        }
+      } catch (e) {
+        debugPrint('Error restoring cached academic years: $e');
+      }
+    }
+
     // Load child avatars
     for (var child in _children) {
       final avatarBase64 = _prefs?.getString('veyho_child_avatar_${child.id}');
@@ -256,6 +315,12 @@ class AppState extends ChangeNotifier {
         _childAvatars[child.id] = avatarBase64;
       }
     }
+
+    // Load cached child broadcasts (notices & class updates)
+    await _loadCachedChildBroadcasts();
+
+    // Load cached gallery albums
+    await _loadCachedAlbums();
 
     // Load read notices tracking
     await _loadReadNoticeIds();
@@ -379,7 +444,7 @@ class AppState extends ChangeNotifier {
             penNo: c['penNumber']?.toString() ?? '—',
             studentId: c['id'].toString(),
             photoUrl: c['photoUrl'] as String?,
-            rollNumber: c['rollNumber'] as String?,
+            rollNumber: (c['rollNumber'] ?? c['rollNo'] ?? c['roll_number'] ?? c['roll_no'])?.toString(),
           );
         }).toList();
 
@@ -402,6 +467,9 @@ class AppState extends ChangeNotifier {
             }
           }
         }
+
+        await _loadCachedChildBroadcasts();
+        await _loadCachedAlbums();
 
         final savedChildId = _prefs?.getString('veyho_active_child_id');
         final idx = _children.indexWhere((c) => c.id == savedChildId);
@@ -429,12 +497,11 @@ class AppState extends ChangeNotifier {
       final results = await Future.wait([
         ParentApiService.getChildAttendance(studentId).catchError((_) => <String, dynamic>{}),
         ParentApiService.getChildFees(studentId).catchError((_) => <String, dynamic>{}),
-        ParentApiService.getChildNotices(studentId).catchError((_) => <dynamic>[]),
         ParentApiService.getChildTeachers(studentId).catchError((_) => <String, dynamic>{}),
         ParentApiService.getChildEvents(studentId).catchError((_) => <dynamic>[]),
         ParentApiService.getChildHealth(studentId).catchError((_) => <String, dynamic>{}),
-        ParentApiService.getChildClassUpdates(studentId).catchError((_) => <dynamic>[]),
         ParentApiService.getChildGallery(studentId).catchError((_) => <Album>[]),
+        syncChildBroadcasts(studentId),
       ]);
 
       // 1. Attendance
@@ -476,27 +543,9 @@ class AppState extends ChangeNotifier {
         debugPrint('Parse fee note: $e');
       }
 
-      // 3. Notices
+      // 3. Teachers
       try {
-        final noticesList = results[2] as List<dynamic>? ?? [];
-        final parsed = noticesList
-            .map<Notice>((n) => Notice.fromJson(n as Map<String, dynamic>))
-            .toList();
-        _childNoticesDb[studentId] = parsed;
-        _noticesDb = parsed;
-        for (final n in parsed) {
-          if (n.isRead) {
-            _readNoticeIds.add(n.id);
-          }
-        }
-        await _saveReadNoticeIds();
-      } catch (e) {
-        debugPrint('Parse notice note: $e');
-      }
-
-      // 4. Teachers
-      try {
-        final teacherData = results[3] as Map<String, dynamic>;
+        final teacherData = results[2] as Map<String, dynamic>;
         List<Teacher> teacherList = [];
 
         if (teacherData['teachers'] != null && (teacherData['teachers'] as List).isNotEmpty) {
@@ -584,9 +633,9 @@ class AppState extends ChangeNotifier {
         debugPrint('Parse teachers note: $e');
       }
 
-      // 5. Events
+      // 4. Events
       try {
-        final eventsRaw = results[4] as List<dynamic>? ?? [];
+        final eventsRaw = results[3] as List<dynamic>? ?? [];
         _eventsDb[studentId] = eventsRaw
             .map((e) => Event.fromJson(e as Map<String, dynamic>))
             .toList();
@@ -594,9 +643,9 @@ class AppState extends ChangeNotifier {
         debugPrint('Parse events note: $e');
       }
 
-      // 6. Health Record
+      // 5. Health Record
       try {
-        final healthRaw = results[5] as Map<String, dynamic>? ?? {};
+        final healthRaw = results[4] as Map<String, dynamic>? ?? {};
         if (healthRaw.isNotEmpty) {
           _healthRecordsDb[studentId] = HealthRecord.fromJson(healthRaw);
         }
@@ -604,43 +653,14 @@ class AppState extends ChangeNotifier {
         debugPrint('Parse health record note: $e');
       }
 
-      // 7. Class Updates (Homework & Classwork)
+      // 6. Gallery Albums
       try {
-        final updatesRaw = results[6] as List<dynamic>? ?? [];
-        final parsedUpdates = updatesRaw
-            .map((u) => ClassUpdate.fromJson(u as Map<String, dynamic>))
-            .toList();
-        parsedUpdates.sort((a, b) => b.dateTime.compareTo(a.dateTime));
-
-        // Deduplicate by ID and content fingerprint
-        final seenIds = <String>{};
-        final seenFps = <String>{};
-        final dedupedUpdates = <ClassUpdate>[];
-        for (final u in parsedUpdates) {
-          final fp = '${u.type.trim().toLowerCase()}_${u.subject.trim().toLowerCase()}_${u.title.trim().toLowerCase()}_${u.body.trim().toLowerCase()}_${u.date}';
-          if (seenIds.add(u.id) && seenFps.add(fp)) {
-            dedupedUpdates.add(u);
-          }
-        }
-
-        _classUpdatesDb[studentId] = dedupedUpdates;
-        for (final u in dedupedUpdates) {
-          if (u.isRead) {
-            _readClassUpdateIds.add(u.id);
-          }
-        }
-        await _saveReadClassUpdateIds();
-      } catch (e) {
-        debugPrint('Parse class updates note: $e');
-      }
-
-      // 8. Gallery Albums
-      try {
-        final albumsList = results[7] as List<Album>? ?? [];
-        if (albumsList.isNotEmpty) {
-          _childAlbumsDb[studentId] = albumsList;
+        final albumsList = results[5] as List<Album>? ?? [];
+        _childAlbumsDb[studentId] = albumsList;
+        if (_currentChild?.id == studentId) {
           _albumsDb = albumsList;
         }
+        await _saveCachedAlbums(studentId);
       } catch (e) {
         debugPrint('Parse gallery note: $e');
       }
@@ -659,10 +679,11 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
       final albums = await ParentApiService.getChildGallery(studentId);
-      if (albums.isNotEmpty) {
-        _childAlbumsDb[studentId] = albums;
+      _childAlbumsDb[studentId] = albums;
+      if (_currentChild?.id == studentId) {
         _albumsDb = albums;
       }
+      await _saveCachedAlbums(studentId);
     } catch (e) {
       debugPrint('Error fetching gallery: $e');
     } finally {
@@ -714,6 +735,7 @@ class AppState extends ChangeNotifier {
         _academicYears = yearsRaw
             .map((y) => AcademicYearItem.fromJson(y as Map<String, dynamic>))
             .toList();
+        await _prefs?.setString('veyho_cached_academic_years', json.encode(yearsRaw));
       }
 
       // Determine target academic year
@@ -728,13 +750,13 @@ class AppState extends ChangeNotifier {
       _selectedAcademicYearId = targetYearId;
 
       // Auto-cleanup locally cached gallery photos belonging to prior academic years
+      // and perform academic year cache rollover cleanup
       if (_academicYears.isNotEmpty) {
         final currentActiveYear = _academicYears.firstWhere(
           (y) => y.isCurrent,
           orElse: () => _academicYears.first,
         );
-        GalleryLocalStore.autoCleanupPriorAcademicYear(currentActiveYear.startDate);
-        AttachmentLocalStore.autoCleanupPriorAcademicYear(currentActiveYear.startDate);
+        await _checkAndPurgePriorAcademicYearCache(currentActiveYear);
       }
 
       // 2. Fetch holidays for the academic year
@@ -769,6 +791,8 @@ class AppState extends ChangeNotifier {
   // Change Selected Child
   Future<void> setCurrentChild(Child child) async {
     _currentChild = child;
+    _noticesDb = _childNoticesDb[child.id] ?? [];
+    _albumsDb = _childAlbumsDb[child.id] ?? [];
     await _prefs?.setString('veyho_active_child_id', child.id);
     notifyListeners();
     fetchLiveChildData(child.id);
@@ -932,7 +956,7 @@ class AppState extends ChangeNotifier {
                   penNo: c['penNumber']?.toString() ?? '—',
                   studentId: c['id'].toString(),
                   photoUrl: c['photoUrl'] as String?,
-                  rollNumber: c['rollNumber'] as String?,
+                  rollNumber: (c['rollNumber'] ?? c['rollNo'] ?? c['roll_number'] ?? c['roll_no'])?.toString(),
                 );
               }).toList();
 
@@ -1021,6 +1045,16 @@ class AppState extends ChangeNotifier {
     _childAvatars.clear();
     _children = [];
     _currentChild = null;
+    _childNoticesDb.clear();
+    _noticesDb.clear();
+    _classUpdatesDb.clear();
+    _teachersDb.clear();
+    _attendanceDb.clear();
+    _eventsDb.clear();
+    _healthRecordsDb.clear();
+    _feesDb.clear();
+    _albumsDb.clear();
+    _childAlbumsDb.clear();
     _readNoticeIds.clear();
     _readClassUpdateIds.clear();
 
@@ -1198,64 +1232,291 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchNotices(String studentId) async {
-    _isNoticesLoading = true;
-    notifyListeners();
-    try {
-      final list = await ParentApiService.getChildNotices(studentId);
-      final parsed = list
-          .map<Notice>((n) => Notice.fromJson(n as Map<String, dynamic>))
-          .toList();
-      _childNoticesDb[studentId] = parsed;
-      _noticesDb = parsed;
-      for (final n in parsed) {
-        if (n.isRead) {
-          _readNoticeIds.add(n.id);
-        }
-      }
-      await _saveReadNoticeIds();
-    } catch (e) {
-      debugPrint('Error fetching notices: $e');
-    } finally {
-      _isNoticesLoading = false;
-      notifyListeners();
-    }
+  Future<void> fetchNotices(String studentId, {bool forceFull = false}) async {
+    await syncChildBroadcasts(studentId, forceFull: forceFull);
   }
 
   bool _isClassUpdatesLoading = false;
   bool get isClassUpdatesLoading => _isClassUpdatesLoading;
 
-  Future<void> fetchClassUpdates(String studentId) async {
+  Future<void> fetchClassUpdates(String studentId, {bool forceFull = false}) async {
+    await syncChildBroadcasts(studentId, forceFull: forceFull);
+  }
+
+  Future<void> _loadCachedChildBroadcasts() async {
+    if (_mobile == null || _mobile!.isEmpty) return;
+    for (final child in _children) {
+      // 1. Notices
+      final noticeKey = 'veyho_parent_notices_${_mobile}_${child.id}';
+      final rawNotices = _prefs?.getString(noticeKey);
+      if (rawNotices != null && rawNotices.isNotEmpty) {
+        try {
+          final List decoded = json.decode(rawNotices);
+          final list = decoded.map<Notice>((n) => Notice.fromJson(n as Map<String, dynamic>)).toList();
+          _childNoticesDb[child.id] = list;
+          if (_currentChild?.id == child.id) {
+            _noticesDb = list;
+          }
+        } catch (e) {
+          debugPrint('Error restoring cached notices for child ${child.id}: $e');
+        }
+      }
+
+      // 2. Class Updates
+      final updateKey = 'veyho_parent_class_updates_${_mobile}_${child.id}';
+      final rawUpdates = _prefs?.getString(updateKey);
+      if (rawUpdates != null && rawUpdates.isNotEmpty) {
+        try {
+          final List decoded = json.decode(rawUpdates);
+          final list = decoded.map<ClassUpdate>((u) => ClassUpdate.fromJson(u as Map<String, dynamic>)).toList();
+          _classUpdatesDb[child.id] = list;
+        } catch (e) {
+          debugPrint('Error restoring cached class updates for child ${child.id}: $e');
+        }
+      }
+    }
+  }
+
+  Future<void> _saveCachedChildNotices(String studentId) async {
+    if (_mobile == null || _mobile!.isEmpty || studentId.isEmpty) return;
+    final key = 'veyho_parent_notices_${_mobile}_$studentId';
+    final list = _childNoticesDb[studentId] ?? [];
+    await _prefs?.setString(key, json.encode(list.map((n) => n.toJson()).toList()));
+  }
+
+  Future<void> _saveCachedChildClassUpdates(String studentId) async {
+    if (_mobile == null || _mobile!.isEmpty || studentId.isEmpty) return;
+    final key = 'veyho_parent_class_updates_${_mobile}_$studentId';
+    final list = _classUpdatesDb[studentId] ?? [];
+    await _prefs?.setString(key, json.encode(list.map((u) => u.toJson()).toList()));
+  }
+
+  Future<void> _loadCachedAlbums() async {
+    if (_mobile == null || _mobile!.isEmpty) return;
+    for (final child in _children) {
+      final albumKey = 'veyho_parent_albums_${_mobile}_${child.id}';
+      final rawAlbums = _prefs?.getString(albumKey);
+      if (rawAlbums != null && rawAlbums.isNotEmpty) {
+        try {
+          final List decoded = json.decode(rawAlbums);
+          final list = decoded.map<Album>((a) => Album.fromJson(a as Map<String, dynamic>)).toList();
+          _childAlbumsDb[child.id] = list;
+          if (_currentChild?.id == child.id) {
+            _albumsDb = list;
+          }
+        } catch (e) {
+          debugPrint('Error restoring cached albums for child ${child.id}: $e');
+        }
+      }
+    }
+    if (_currentChild != null && _childAlbumsDb.containsKey(_currentChild!.id)) {
+      _albumsDb = _childAlbumsDb[_currentChild!.id] ?? [];
+    }
+  }
+
+  Future<void> _saveCachedAlbums(String studentId) async {
+    if (_mobile == null || _mobile!.isEmpty || studentId.isEmpty) return;
+    final key = 'veyho_parent_albums_${_mobile}_$studentId';
+    final list = _childAlbumsDb[studentId] ?? [];
+    await _prefs?.setString(key, json.encode(list.map((a) => a.toJson()).toList()));
+  }
+
+  Future<void> _checkAndPurgePriorAcademicYearCache(AcademicYearItem activeYear) async {
+    if (_mobile == null || _mobile!.isEmpty) return;
+
+    final storedYearKey = 'veyho_active_academic_year_id_$_mobile';
+    final lastKnownYearId = _prefs?.getString(storedYearKey);
+
+    if (lastKnownYearId != null && lastKnownYearId != activeYear.id) {
+      debugPrint('[AppState] Academic year rollover detected: $lastKnownYearId -> ${activeYear.id}');
+
+      // 1. Reset delta sync watermarks for all children
+      for (final child in _children) {
+        await _prefs?.remove('veyho_last_child_broadcast_sync_${_mobile}_${child.id}');
+      }
+
+      // 2. Bound local notice & class update caches to current academic year startDate
+      final threshold = activeYear.startDate;
+      for (final child in _children) {
+        final currentNotices = _childNoticesDb[child.id] ?? [];
+        _childNoticesDb[child.id] = currentNotices.where((n) {
+          return n.dateTime.isAfter(threshold) || n.dateTime.isAtSameMomentAs(threshold);
+        }).toList();
+        await _saveCachedChildNotices(child.id);
+
+        final currentUpdates = _classUpdatesDb[child.id] ?? [];
+        _classUpdatesDb[child.id] = currentUpdates.where((u) {
+          return u.dateTime.isAfter(threshold) || u.dateTime.isAtSameMomentAs(threshold);
+        }).toList();
+        await _saveCachedChildClassUpdates(child.id);
+      }
+
+      if (_currentChild != null) {
+        _noticesDb = _childNoticesDb[_currentChild!.id] ?? [];
+      }
+
+      // 3. Prune read ID sets so removed IDs don't leak memory
+      final allValidNoticeIds = _childNoticesDb.values.expand((l) => l.map((n) => n.id)).toSet();
+      _readNoticeIds.removeWhere((id) => !allValidNoticeIds.contains(id));
+      await _saveReadNoticeIds();
+
+      final allValidUpdateIds = _classUpdatesDb.values.expand((l) => l.map((u) => u.id)).toSet();
+      _readClassUpdateIds.removeWhere((id) => !allValidUpdateIds.contains(id));
+      await _saveReadClassUpdateIds();
+
+      // 4. Purge prior academic year downloaded attachments and gallery media
+      await AttachmentLocalStore.autoCleanupPriorAcademicYear(activeYear.startDate);
+      await GalleryLocalStore.autoCleanupPriorAcademicYear(activeYear.startDate);
+
+      await _prefs?.setString(storedYearKey, activeYear.id);
+      notifyListeners();
+    } else if (lastKnownYearId == null) {
+      // First boot with this feature: establish baseline
+      await _prefs?.setString(storedYearKey, activeYear.id);
+      await AttachmentLocalStore.autoCleanupPriorAcademicYear(activeYear.startDate);
+      await GalleryLocalStore.autoCleanupPriorAcademicYear(activeYear.startDate);
+    }
+  }
+
+  Future<void> syncChildBroadcasts(String studentId, {bool forceFull = false}) async {
+    if (studentId.isEmpty) return;
+
+    _isNoticesLoading = true;
     _isClassUpdatesLoading = true;
     notifyListeners();
+
     try {
-      final list = await ParentApiService.getChildClassUpdates(studentId);
-      final parsed = list
+      final watermarkKey = 'veyho_last_child_broadcast_sync_${_mobile}_$studentId';
+      final lastSync = forceFull ? null : _prefs?.getString(watermarkKey);
+
+      AcademicYearItem? activeYear;
+      if (_academicYears.isNotEmpty) {
+        activeYear = _academicYears.firstWhere(
+          (y) => y.isCurrent,
+          orElse: () => _academicYears.first,
+        );
+      }
+
+      String? dateFrom;
+      String? since;
+
+      if (lastSync == null) {
+        // Cold start or forced full refresh: bound to active academic year start date
+        if (activeYear != null) {
+          dateFrom = activeYear.startDate.toUtc().toIso8601String();
+        }
+      } else {
+        // Delta sync
+        since = lastSync;
+      }
+
+      final syncStartTime = DateTime.now().toUtc().toIso8601String();
+
+      final result = await ParentApiService.getChildBroadcastsUnified(
+        studentId,
+        since: since,
+        dateFrom: dateFrom,
+      );
+
+      // 1. Process Notices
+      final incomingNotices = result.notices
+          .map<Notice>((n) => Notice.fromJson(n as Map<String, dynamic>))
+          .toList();
+
+      List<Notice> mergedNotices;
+      if (forceFull || lastSync == null) {
+        mergedNotices = incomingNotices;
+      } else {
+        final existing = _childNoticesDb[studentId] ?? [];
+        final Map<String, Notice> noticeMap = {for (var n in existing) n.id: n};
+        for (final n in incomingNotices) {
+          noticeMap[n.id] = n;
+        }
+        mergedNotices = noticeMap.values.toList();
+      }
+
+      // Sort descending by date/time
+      mergedNotices.sort((a, b) => b.dateTime.compareTo(a.dateTime));
+
+      // Bounded scoping: if active academic year is known, prune older than startDate
+      if (activeYear != null) {
+        final threshold = activeYear.startDate;
+        mergedNotices = mergedNotices.where((n) {
+          return n.dateTime.isAfter(threshold) || n.dateTime.isAtSameMomentAs(threshold);
+        }).toList();
+      }
+
+      _childNoticesDb[studentId] = mergedNotices;
+      if (_currentChild?.id == studentId) {
+        _noticesDb = mergedNotices;
+      }
+      await _saveCachedChildNotices(studentId);
+
+      // Track read status
+      for (final n in mergedNotices) {
+        if (n.isRead) {
+          _readNoticeIds.add(n.id);
+        }
+      }
+      await _saveReadNoticeIds();
+
+      // 2. Process Class Updates
+      final incomingUpdates = result.classUpdates
           .map<ClassUpdate>((u) => ClassUpdate.fromJson(u as Map<String, dynamic>))
           .toList();
-      parsed.sort((a, b) => b.dateTime.compareTo(a.dateTime));
+
+      List<ClassUpdate> mergedUpdates;
+      if (forceFull || lastSync == null) {
+        mergedUpdates = incomingUpdates;
+      } else {
+        final existing = _classUpdatesDb[studentId] ?? [];
+        final Map<String, ClassUpdate> updateMap = {for (var u in existing) u.id: u};
+        for (final u in incomingUpdates) {
+          updateMap[u.id] = u;
+        }
+        mergedUpdates = updateMap.values.toList();
+      }
+
+      mergedUpdates.sort((a, b) => b.dateTime.compareTo(a.dateTime));
 
       // Deduplicate by ID and content fingerprint
       final seenIds = <String>{};
       final seenFps = <String>{};
-      final deduped = <ClassUpdate>[];
-      for (final u in parsed) {
+      final dedupedUpdates = <ClassUpdate>[];
+      for (final u in mergedUpdates) {
         final fp = '${u.type.trim().toLowerCase()}_${u.subject.trim().toLowerCase()}_${u.title.trim().toLowerCase()}_${u.body.trim().toLowerCase()}_${u.date}';
         if (seenIds.add(u.id) && seenFps.add(fp)) {
-          deduped.add(u);
+          dedupedUpdates.add(u);
         }
       }
 
-      _classUpdatesDb[studentId] = deduped;
-      for (final u in deduped) {
+      // Bounded scoping
+      List<ClassUpdate> finalUpdates = dedupedUpdates;
+      if (activeYear != null) {
+        final threshold = activeYear.startDate;
+        finalUpdates = finalUpdates.where((u) {
+          return u.dateTime.isAfter(threshold) || u.dateTime.isAtSameMomentAs(threshold);
+        }).toList();
+      }
+
+      _classUpdatesDb[studentId] = finalUpdates;
+      await _saveCachedChildClassUpdates(studentId);
+
+      for (final u in finalUpdates) {
         if (u.isRead) {
           _readClassUpdateIds.add(u.id);
         }
       }
       await _saveReadClassUpdateIds();
+
+      // Update sync watermark
+      if (_mobile != null && _mobile!.isNotEmpty) {
+        await _prefs?.setString(watermarkKey, syncStartTime);
+      }
     } catch (e) {
-      debugPrint('Error fetching class updates: $e');
+      debugPrint('[AppState] Error during syncChildBroadcasts: $e');
     } finally {
+      _isNoticesLoading = false;
       _isClassUpdatesLoading = false;
       notifyListeners();
     }
@@ -1596,437 +1857,5 @@ class AppState extends ChangeNotifier {
       feeObj.history.insert(0, historyItem);
       notifyListeners();
     }
-  }
-
-  // Initialize Mock Data (for demo/testing only)
-  void initMockDatabase() {
-    // 1. Children Specs
-    _children = [
-      Child(
-        id: 'aarav',
-        name: 'Aarav Sharma',
-        grade: 'Grade 3-B',
-        enrollmentNo: 'VIS2021001',
-        dob: '15-08-2017',
-        gender: 'Male',
-        apaarId: 'AP-2021-VIS-001',
-        penNo: 'PEN-MH-001-2021',
-        studentId: 'STU-001-3B',
-      ),
-      Child(
-        id: 'priya',
-        name: 'Priya Sharma',
-        grade: 'Grade 5-A',
-        enrollmentNo: 'VIS2019045',
-        dob: '22-03-2015',
-        gender: 'Female',
-        apaarId: 'AP-2019-VIS-045',
-        penNo: 'PEN-MH-045-2019',
-        studentId: 'STU-045-5A',
-      ),
-    ];
-
-    // 2. Notices
-    _noticesDb = [
-      Notice(
-        id: '1',
-        source: 'Principal Office',
-        title: 'Annual Day - Important Information',
-        date: '2026-10-25',
-        time: '09:00 AM',
-        body: 'Event schedule, reporting time and participation details for the upcoming Annual Day function.',
-        category: 'School Notice',
-        publishedAt: '2026-10-25T09:00:00Z',
-      ),
-      Notice(
-        id: '2',
-        source: 'Class Teacher',
-        title: 'Orange Colour Day',
-        date: '2026-10-24',
-        time: '11:30 AM',
-        body: 'Children to come in orange dress and bring orange coloured props or fruit for class activities.',
-        category: 'Class Notice',
-        publishedAt: '2026-10-24T11:30:00Z',
-      ),
-      Notice(
-        id: '3',
-        source: 'Administration',
-        title: 'Public Holiday - Gandhi Jayanti',
-        date: '2026-10-02',
-        time: '10:00 AM',
-        body: 'School will remain closed on 2nd October on account of Gandhi Jayanti.',
-        category: 'School Notice',
-        publishedAt: '2026-10-02T10:00:00Z',
-      ),
-      Notice(
-        id: '4',
-        source: 'Art Teacher',
-        title: 'Drawing Competition',
-        date: '2026-09-28',
-        time: '02:00 PM',
-        body: 'Theme: My Dream World. Submit your creative entries to class teacher by 30th Sep.',
-        category: 'Class Notice',
-        publishedAt: '2026-09-28T14:00:00Z',
-      ),
-      Notice(
-        id: '5',
-        source: 'Principal Office',
-        title: 'Parent-Teacher Meeting',
-        date: '2026-09-15',
-        time: '10:00 AM',
-        body: 'Dear Parents, We are organizing a Parent-Teacher Meeting to discuss your child\'s academic progress.',
-        category: 'School Notice',
-        publishedAt: '2026-09-15T10:00:00Z',
-        cta: NoticeCta(label: 'View Event', action: 'event'),
-      ),
-    ];
-
-    // 3. Class Updates
-    _classUpdatesDb = {
-      'aarav': [
-        ClassUpdate(
-          id: '1',
-          type: 'Homework',
-          subject: 'Mathematics',
-          classTarget: 'Grade 3-B',
-          teacher: 'Mrs. Priya Patel',
-          body: 'Complete exercises 1-10 from Chapter 5: Multiplication Tables. Show all working steps.',
-          date: '2026-05-08',
-          attachments: [NoticeAttachment(name: 'worksheet_multiplication.pdf', url: '')],
-        ),
-        ClassUpdate(
-          id: '2',
-          type: 'Classwork',
-          subject: 'English',
-          classTarget: 'Grade 3-B',
-          teacher: 'Mr. Arjun Desai',
-          body: 'Today we learned about nouns and pronouns. Students participated in group activities to identify different types of nouns.',
-          date: '2026-05-07',
-        ),
-        ClassUpdate(
-          id: '3',
-          type: 'Homework',
-          subject: 'Science',
-          classTarget: 'Grade 3-B',
-          teacher: 'Dr. Kavita Singh',
-          body: 'Draw and label the parts of a plant. Also, write 5 sentences about the importance of plants.',
-          date: '2026-05-06',
-          attachments: [NoticeAttachment(name: 'plant_diagram_template.pdf', url: '')],
-        ),
-      ],
-      'priya': [
-        ClassUpdate(
-          id: '4',
-          type: 'Homework',
-          subject: 'History',
-          classTarget: 'Grade 5-A',
-          teacher: 'Mr. Rajesh Kumar',
-          body: 'Write a short essay (200 words) on the Indian Freedom Movement. Include key leaders and events.',
-          date: '2026-05-08',
-        ),
-        ClassUpdate(
-          id: '5',
-          type: 'Classwork',
-          subject: 'Mathematics',
-          classTarget: 'Grade 5-A',
-          teacher: 'Mrs. Sunita Verma',
-          body: 'Completed Chapter 8 on Fractions and Decimals. Students solved practice problems on converting fractions to decimals.',
-          date: '2026-05-07',
-        ),
-        ClassUpdate(
-          id: '6',
-          type: 'Homework',
-          subject: 'English',
-          classTarget: 'Grade 5-A',
-          teacher: 'Ms. Anjali Mehta',
-          body: 'Read Chapter 3 from the textbook and answer questions 1-5. Also, learn 10 new vocabulary words.',
-          date: '2026-05-06',
-        ),
-      ]
-    };
-
-    // 4. Teachers
-    _teachersDb = {
-      'aarav': [
-        Teacher(
-          id: '1',
-          name: 'Mrs. Priya Patel',
-          subject: 'Mathematics',
-          teacherClass: 'Grade 3-B',
-          isClassTeacher: true,
-          lastMessage: 'Aarav is doing great in math!',
-          messages: [
-            Message(id: '1', text: 'Good morning Mrs. Patel, I wanted to discuss Aarav\'s performance.', sender: 'parent', timestamp: '10:30 AM'),
-            Message(id: '2', text: 'Good morning! Aarav is doing excellent. He scored 95% in the last test.', sender: 'teacher', timestamp: '10:45 AM'),
-            Message(id: '3', text: 'That\'s wonderful! Please keep me updated on his progress.', sender: 'parent', timestamp: '11:00 AM'),
-            Message(id: '4', text: 'Sure, I will. He\'s very attentive in class.', sender: 'teacher', timestamp: '11:15 AM'),
-            Message(id: '5', text: 'Aarav is doing great in math!', sender: 'teacher', timestamp: '09:30 AM'),
-          ],
-        ),
-        Teacher(
-          id: '2',
-          name: 'Mr. Arjun Desai',
-          subject: 'English',
-          teacherClass: 'Grade 3-B',
-          lastMessage: 'Please encourage reading at home',
-          messages: [
-            Message(id: '1', text: 'Hello Mr. Desai, how is Aarav doing in English?', sender: 'parent', timestamp: '02:00 PM'),
-            Message(id: '2', text: 'He\'s improving! I suggest more reading practice at home.', sender: 'teacher', timestamp: '03:00 PM'),
-            Message(id: '3', text: 'Thank you, I will ensure he reads daily.', sender: 'parent', timestamp: '03:30 PM'),
-            Message(id: '4', text: 'Please encourage reading at home', sender: 'teacher', timestamp: '04:00 PM'),
-          ],
-        ),
-        Teacher(
-          id: '3',
-          name: 'Dr. Kavita Singh',
-          subject: 'Science',
-          teacherClass: 'Grade 3-B',
-          lastMessage: 'Great work on the plant project!',
-          messages: [
-            Message(id: '1', text: 'Dr. Singh, Aarav loved the science experiment today!', sender: 'parent', timestamp: '05:00 PM'),
-            Message(id: '2', text: 'I\'m glad! Science should be fun and engaging.', sender: 'teacher', timestamp: '05:30 PM'),
-            Message(id: '3', text: 'Great work on the plant project!', sender: 'teacher', timestamp: '10:00 AM'),
-          ],
-        ),
-      ],
-      'priya': [
-        Teacher(
-          id: '4',
-          name: 'Mrs. Sunita Verma',
-          subject: 'Mathematics',
-          teacherClass: 'Grade 5-A',
-          isClassTeacher: true,
-          lastMessage: 'Priya needs more practice with fractions',
-          messages: [
-            Message(id: '1', text: 'Hello Mrs. Verma, Priya struggled with fractions. Any suggestions?', sender: 'parent', timestamp: '11:00 AM'),
-            Message(id: '2', text: 'Yes, I noticed. Let\'s work together on this. I\'ll provide extra worksheets.', sender: 'teacher', timestamp: '12:00 PM'),
-            Message(id: '3', text: 'Thank you for your support!', sender: 'parent', timestamp: '12:30 PM'),
-            Message(id: '4', text: 'Priya needs more practice with fractions', sender: 'teacher', timestamp: '09:00 AM'),
-          ],
-        ),
-        Teacher(
-          id: '5',
-          name: 'Ms. Anjali Mehta',
-          subject: 'English',
-          teacherClass: 'Grade 5-A',
-          lastMessage: 'Excellent essay writing skills!',
-          messages: [
-            Message(id: '1', text: 'Ms. Mehta, Priya enjoyed writing the essay assignment.', sender: 'parent', timestamp: '04:00 PM'),
-            Message(id: '2', text: 'Her essay was one of the best in class!', sender: 'teacher', timestamp: '05:00 PM'),
-            Message(id: '3', text: 'Excellent essay writing skills!', sender: 'teacher', timestamp: '10:00 AM'),
-          ],
-        ),
-      ]
-    };
-
-    // 5. Attendance
-    _attendanceDb = {
-      'aarav': Attendance(
-        month: 'January 2026',
-        summary: AttendanceSummary(present: 20, absent: 2, holiday: 4, weekend: 9),
-        calendar: {
-          '1': AttendanceCalendarDay(status: 'W', reason: ''),
-          '2': AttendanceCalendarDay(status: 'W', reason: ''),
-          '3': AttendanceCalendarDay(status: 'P', reason: ''),
-          '4': AttendanceCalendarDay(status: 'P', reason: ''),
-          '5': AttendanceCalendarDay(status: 'P', reason: ''),
-          '6': AttendanceCalendarDay(status: 'P', reason: ''),
-          '7': AttendanceCalendarDay(status: 'P', reason: ''),
-          '8': AttendanceCalendarDay(status: 'W', reason: ''),
-          '9': AttendanceCalendarDay(status: 'W', reason: ''),
-          '10': AttendanceCalendarDay(status: 'P', reason: ''),
-          '11': AttendanceCalendarDay(status: 'A', reason: 'Sick leave'),
-          '12': AttendanceCalendarDay(status: 'P', reason: ''),
-          '13': AttendanceCalendarDay(status: 'P', reason: ''),
-          '14': AttendanceCalendarDay(status: 'P', reason: ''),
-          '15': AttendanceCalendarDay(status: 'W', reason: ''),
-          '16': AttendanceCalendarDay(status: 'W', reason: ''),
-          '17': AttendanceCalendarDay(status: 'P', reason: ''),
-          '18': AttendanceCalendarDay(status: 'P', reason: ''),
-          '19': AttendanceCalendarDay(status: 'P', reason: ''),
-          '20': AttendanceCalendarDay(status: 'P', reason: ''),
-          '21': AttendanceCalendarDay(status: 'P', reason: ''),
-          '22': AttendanceCalendarDay(status: 'W', reason: ''),
-          '23': AttendanceCalendarDay(status: 'W', reason: ''),
-          '24': AttendanceCalendarDay(status: 'P', reason: ''),
-          '25': AttendanceCalendarDay(status: 'P', reason: ''),
-          '26': AttendanceCalendarDay(status: 'H', reason: 'Republic Day'),
-          '27': AttendanceCalendarDay(status: 'P', reason: ''),
-          '28': AttendanceCalendarDay(status: 'A', reason: 'Family function'),
-          '29': AttendanceCalendarDay(status: 'W', reason: ''),
-          '30': AttendanceCalendarDay(status: 'W', reason: ''),
-          '31': AttendanceCalendarDay(status: 'P', reason: ''),
-        },
-      ),
-      'priya': Attendance(
-        month: 'January 2026',
-        summary: AttendanceSummary(present: 21, absent: 1, holiday: 4, weekend: 9),
-        calendar: {
-          '1': AttendanceCalendarDay(status: 'W', reason: ''),
-          '2': AttendanceCalendarDay(status: 'W', reason: ''),
-          '3': AttendanceCalendarDay(status: 'P', reason: ''),
-          '4': AttendanceCalendarDay(status: 'P', reason: ''),
-          '5': AttendanceCalendarDay(status: 'P', reason: ''),
-          '6': AttendanceCalendarDay(status: 'P', reason: ''),
-          '7': AttendanceCalendarDay(status: 'P', reason: ''),
-          '8': AttendanceCalendarDay(status: 'W', reason: ''),
-          '9': AttendanceCalendarDay(status: 'W', reason: ''),
-          '10': AttendanceCalendarDay(status: 'P', reason: ''),
-          '11': AttendanceCalendarDay(status: 'P', reason: ''),
-          '12': AttendanceCalendarDay(status: 'P', reason: ''),
-          '13': AttendanceCalendarDay(status: 'P', reason: ''),
-          '14': AttendanceCalendarDay(status: 'P', reason: ''),
-          '15': AttendanceCalendarDay(status: 'W', reason: ''),
-          '16': AttendanceCalendarDay(status: 'W', reason: ''),
-          '17': AttendanceCalendarDay(status: 'P', reason: ''),
-          '18': AttendanceCalendarDay(status: 'A', reason: 'Medical appointment'),
-          '19': AttendanceCalendarDay(status: 'P', reason: ''),
-          '20': AttendanceCalendarDay(status: 'P', reason: ''),
-          '21': AttendanceCalendarDay(status: 'P', reason: ''),
-          '22': AttendanceCalendarDay(status: 'W', reason: ''),
-          '23': AttendanceCalendarDay(status: 'W', reason: ''),
-          '24': AttendanceCalendarDay(status: 'P', reason: ''),
-          '25': AttendanceCalendarDay(status: 'P', reason: ''),
-          '26': AttendanceCalendarDay(status: 'H', reason: 'Republic Day'),
-          '27': AttendanceCalendarDay(status: 'P', reason: ''),
-          '28': AttendanceCalendarDay(status: 'P', reason: ''),
-          '29': AttendanceCalendarDay(status: 'W', reason: ''),
-          '30': AttendanceCalendarDay(status: 'W', reason: ''),
-          '31': AttendanceCalendarDay(status: 'P', reason: ''),
-        },
-      )
-    };
-
-    // 6. Events
-    _eventsDb = {
-      'aarav': [
-        Event(
-          id: '1',
-          title: 'Parent-Teacher Meeting',
-          date: '15 May 2026',
-          time: '10:00 AM - 2:00 PM',
-          location: 'School Auditorium',
-          description: 'Quarterly Parent-Teacher Meeting to discuss student progress and academic performance.',
-          category: 'ACADEMIC',
-          scope: 'SCHOOL',
-        ),
-        Event(
-          id: '2',
-          title: 'Annual Sports Day',
-          date: '20 May 2026',
-          time: '8:00 AM - 4:00 PM',
-          location: 'School Sports Ground',
-          description: 'Annual Sports Day with various athletic events and competitions. All students to participate.',
-          category: 'SPORTS',
-          scope: 'SCHOOL',
-        ),
-      ],
-    };
-
-    // 7. Fees
-    _feesDb = {
-      'aarav': Fee(
-        status: 'Due',
-        amount: 4500.0,
-        dueDate: '2026-05-15',
-        history: [
-          FeeHistory(id: '1', amount: 5000.0, date: '2026-01-10', reference: 'REF-2026-JAN-001', method: 'UPI'),
-          FeeHistory(id: '2', amount: 5000.0, date: '2025-10-12', reference: 'REF-2025-OCT-001', method: 'Net Banking'),
-        ],
-      ),
-      'priya': Fee(
-        status: 'Paid',
-        amount: 0.0,
-        history: [
-          FeeHistory(id: '3', amount: 6000.0, date: '2026-04-05', reference: 'REF-2026-APR-002', method: 'Debit Card'),
-          FeeHistory(id: '4', amount: 6000.0, date: '2026-01-08', reference: 'REF-2026-JAN-002', method: 'UPI'),
-          FeeHistory(id: '5', amount: 6000.0, date: '2025-10-10', reference: 'REF-2025-OCT-002', method: 'UPI'),
-        ],
-      ),
-    };
-
-    // 8. Albums
-    _albumsDb = [
-      Album(
-        id: '1',
-        title: 'Annual Day 2026',
-        coverPhoto: 'photo-annual-cover',
-        photoCount: 24,
-        photos: List.generate(24, (i) => Photo(id: '${i + 1}', url: 'photo-annual-${i + 1}')),
-      ),
-      Album(
-        id: '2',
-        title: 'Sports Day 2025',
-        coverPhoto: 'photo-sports-cover',
-        photoCount: 18,
-        photos: List.generate(18, (i) => Photo(id: '${i + 1}', url: 'photo-sports-${i + 1}')),
-      ),
-      Album(
-        id: '3',
-        title: 'Independence Day Celebration',
-        coverPhoto: 'photo-independence-cover',
-        photoCount: 15,
-        photos: List.generate(15, (i) => Photo(id: '${i + 1}', url: 'photo-independence-${i + 1}')),
-      ),
-    ];
-
-    // 9. Academic Years & Holidays (2026-27 Academic Year Sequence: Apr/Jun 2026 to Mar 2027)
-    _academicYears = [
-      AcademicYearItem(
-        id: '224496ea-51ce-4eaa-9a09-006dcd02f2b5',
-        name: '2026-27',
-        startDate: DateTime(2026, 4, 1),
-        endDate: DateTime(2027, 3, 31),
-        isCurrent: true,
-      ),
-      AcademicYearItem(
-        id: '246febdb-fc26-4202-ab9f-7e7ad6445a24',
-        name: '2027-28',
-        startDate: DateTime(2027, 6, 15),
-        endDate: DateTime(2028, 4, 30),
-        isCurrent: false,
-      ),
-    ];
-    _selectedAcademicYearId = '224496ea-51ce-4eaa-9a09-006dcd02f2b5';
-
-    _holidaysDb = [
-      Holiday(id: 'h1', date: '03', month: 'Apr', day: 'Friday', title: 'Good Friday', type: 'National', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 4, 3)),
-      Holiday(id: 'h2', date: '14', month: 'Apr', day: 'Tuesday', title: 'Ambedkar Jayanti', type: 'Bank Holiday', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 4, 14)),
-      Holiday(id: 'h3', date: '01', month: 'May', day: 'Friday', title: 'Labour Day / Maharashtra Day', type: 'Bank Holiday', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 5, 1)),
-      Holiday(id: 'h4', date: '28', month: 'May', day: 'Thursday', title: 'Bakrid (Eid-ul-Adha)', type: 'Gazetted', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 5, 28)),
-      Holiday(id: 'h5', date: '26', month: 'Jun', day: 'Friday', title: 'Muharram', type: 'Gazetted', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 6, 26)),
-      Holiday(id: 'h6', date: '15', month: 'Aug', day: 'Saturday', title: 'Independence Day', type: 'National', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 8, 15)),
-      Holiday(id: 'h7', date: '26', month: 'Aug', day: 'Wednesday', title: 'Milad-un-Nabi (Id-e-Milad)', type: 'Gazetted', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 8, 26)),
-      Holiday(id: 'h8', date: '28', month: 'Aug', day: 'Friday', title: 'Raksha Bandhan', type: 'Bank Holiday', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 8, 28)),
-      Holiday(id: 'h9', date: '04', month: 'Sep', day: 'Friday', title: 'Janmashtami', type: 'Gazetted', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 9, 4)),
-      Holiday(id: 'h10', date: '14', month: 'Sep', day: 'Monday', title: 'Ganesh Chaturthi', type: 'Gazetted', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 9, 14)),
-      Holiday(id: 'h11', date: '02', month: 'Oct', day: 'Friday', title: 'Gandhi Jayanti', type: 'National', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 10, 2)),
-      Holiday(id: 'h12', date: '20', month: 'Oct', day: 'Tuesday', title: 'Dussehra (Vijayadashami)', type: 'Festival', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 10, 20)),
-      Holiday(id: 'h13', date: '08', month: 'Nov', day: 'Sunday', title: 'Diwali (Deepavali)', type: 'Festival', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 11, 8)),
-      Holiday(id: 'h14', date: '09', month: 'Nov', day: 'Monday', title: 'Govardhan Puja', type: 'Bank Holiday', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 11, 9)),
-      Holiday(id: 'h15', date: '10', month: 'Nov', day: 'Tuesday', title: 'Bhai Dooj', type: 'Bank Holiday', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 11, 10)),
-      Holiday(id: 'h16', date: '24', month: 'Nov', day: 'Tuesday', title: 'Guru Nanak Jayanti', type: 'Gazetted', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 11, 24)),
-      Holiday(id: 'h17', date: '25', month: 'Dec', day: 'Friday', title: 'Christmas', type: 'National', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2026, 12, 25)),
-      Holiday(id: 'h18', date: '14', month: 'Jan', day: 'Thursday', title: 'Makar Sankranti / Pongal', type: 'Bank Holiday', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2027, 1, 14)),
-      Holiday(id: 'h19', date: '26', month: 'Jan', day: 'Tuesday', title: 'Republic Day', type: 'National', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2027, 1, 26)),
-      Holiday(id: 'h20', date: '06', month: 'Mar', day: 'Saturday', title: 'Maha Shivratri', type: 'Gazetted', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2027, 3, 6)),
-      Holiday(id: 'h21', date: '10', month: 'Mar', day: 'Wednesday', title: 'Id-ul-Fitr (Ramzan Eid)', type: 'Gazetted', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2027, 3, 10)),
-      Holiday(id: 'h22', date: '22', month: 'Mar', day: 'Monday', title: 'Holi', type: 'Festival', academicYearId: '224496ea-51ce-4eaa-9a09-006dcd02f2b5', fullDate: DateTime(2027, 3, 22)),
-    ];
-    _academicYearHolidaysDb['224496ea-51ce-4eaa-9a09-006dcd02f2b5'] = _holidaysDb;
-
-    // 10. Exam results
-    _examResultsDb = [];
-
-    // 11. Books
-    _booksDb = {
-      'aarav': [
-        Book(id: 'b1', title: 'The Secret Garden', author: 'Frances Hodgson Burnett', status: 'Issued', issueDate: '01-05-2026', dueDate: '15-05-2026'),
-        Book(id: 'b2', title: 'Charlie and the Chocolate Factory', author: 'Roald Dahl', status: 'Reserved', reserveDate: '08-05-2026'),
-      ],
-      'priya': [
-        Book(id: 'b3', title: 'Percy Jackson & the Olympians', author: 'Rick Riordan', status: 'Issued', issueDate: '28-04-2026', dueDate: '12-05-2026'),
-      ]
-    };
   }
 }

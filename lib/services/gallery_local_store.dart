@@ -31,8 +31,9 @@ class GalleryLocalStore {
 
   static String _formatDateSlug(String? eventDate) {
     if (eventDate == null || eventDate.trim().isEmpty) return '';
+    final trimmed = eventDate.trim();
     try {
-      final dt = DateTime.tryParse(eventDate);
+      final dt = DateTime.tryParse(trimmed);
       if (dt != null) {
         final y = dt.year.toString().padLeft(4, '0');
         final m = dt.month.toString().padLeft(2, '0');
@@ -40,7 +41,19 @@ class GalleryLocalStore {
         return '$y-$m-$d';
       }
     } catch (_) {}
-    final cleaned = eventDate.replaceAll(RegExp(r'[^0-9-]'), '');
+
+    // Handle DD-MM-YYYY or DD/MM/YYYY
+    if (RegExp(r'^\d{1,2}[-/]\d{1,2}[-/]\d{4}').hasMatch(trimmed)) {
+      final parts = trimmed.split(RegExp(r'[-/]'));
+      if (parts.length >= 3) {
+        final d = parts[0].padLeft(2, '0');
+        final m = parts[1].padLeft(2, '0');
+        final y = parts[2].substring(0, 4);
+        return '$y-$m-$d';
+      }
+    }
+
+    final cleaned = trimmed.replaceAll(RegExp(r'[^0-9-]'), '');
     return cleaned.length >= 10 ? cleaned.substring(0, 10) : cleaned;
   }
 

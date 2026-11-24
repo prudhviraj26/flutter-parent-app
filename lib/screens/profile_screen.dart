@@ -5,18 +5,164 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../services/device_info_service.dart';
+import '../services/image_compress_helper.dart';
+import '../services/parent_api_service.dart';
+import '../widgets/full_screen_photo_viewer.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../models/models.dart';
 import '../state/app_state.dart';
 import '../constants/colors.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/safe_back_scope.dart';
 import '../widgets/veyho_logo.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  bool _isUploading = false;
+
+  Future<void> _handlePhotoUpload(AppState appState, Child currentChild) async {
+    try {
+      final file = await ImageCompressHelper.pickGalleryPhoto();
+      if (file == null) return; // User cancelled
+
+      if (mounted) {
+        setState(() => _isUploading = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('updatingPhoto'.tr().isNotEmpty && 'updatingPhoto'.tr() != 'updatingPhoto' ? 'updatingPhoto'.tr() : 'Updating profile photo...'),
+            duration: const Duration(seconds: 2),
+            backgroundColor: AppColors.primaryTeal,
+          ),
+        );
+      }
+
+      // 1. Client-side compression
+      final compResult = await ImageCompressHelper.compressProfilePhoto(file);
+      if (compResult == null) {
+        throw Exception('Failed to compress image');
+      }
+
+      // 2. Instant local storage update (0 egress, 0 lag)
+      await appState.updateChildAvatar(currentChild.id, compResult.base64String);
+
+      // 3. Upload to cloud storage in background
+      final uploadRes = await ParentApiService.uploadChildPhoto(currentChild.id, compResult.file);
+
+      if (mounted) {
+        setState(() => _isUploading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              uploadRes != null
+                  ? ('photoUpdated'.tr().isNotEmpty && 'photoUpdated'.tr() != 'photoUpdated' ? 'photoUpdated'.tr() : 'Profile photo updated successfully')
+                  : ('photoSavedLocally'.tr().isNotEmpty && 'photoSavedLocally'.tr() != 'photoSavedLocally' ? 'photoSavedLocally'.tr() : 'Profile photo saved to device'),
+            ),
+            backgroundColor: AppColors.primaryTeal,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isUploading = false);
+        final isFormatErr = e.toString().contains('invalidImageFormat');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isFormatErr
+                  ? ('invalidImageFormat'.tr().isNotEmpty && 'invalidImageFormat'.tr() != 'invalidImageFormat' ? 'invalidImageFormat'.tr() : 'Please select a valid image (JPG, PNG, WEBP)')
+                  : ('photoUpdateFailed'.tr().isNotEmpty && 'photoUpdateFailed'.tr() != 'photoUpdateFailed' ? 'photoUpdateFailed'.tr() : 'Failed to update photo: $e'),
+            ),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  void _handleLogout(BuildContext context, AppState appState) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF1F5F9),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(LucideIcons.logOut, color: Color(0xFF4B5563), size: 20),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'logout'.tr(),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  color: AppColors.textMain,
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'areYouSure'.tr(),
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textMuted,
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          actions: [
+            // Cancel button: Highlighted by default using primaryTeal
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryTeal,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              ),
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                'cancel'.tr(),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            // Confirm button: Standard dark text button matching screen typography
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              ),
+              onPressed: () {
+                Navigator.pop(context);
+                appState.logout();
+                Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+              },
+              child: Text(
+                'confirm'.tr(),
+                style: const TextStyle(
+                  color: AppColors.textMain,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,11 +179,6 @@ class ProfileScreen extends StatelessWidget {
       {'icon': LucideIcons.circleHelp, 'title': 'help'.tr(), 'route': '/profile/help'},
       {'icon': LucideIcons.shieldAlert, 'title': 'privacySettings'.tr(), 'route': '/profile/privacy'},
     ];
-
-    void handleLogout() {
-      appState.logout();
-      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-    }
 
     return SafeBackScope(
       child: Scaffold(
@@ -84,73 +225,137 @@ class ProfileScreen extends StatelessWidget {
               padding: const EdgeInsets.all(20),
               child: Row(
                 children: [
-                  // Profile Photo Frame
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.primaryTeal.withValues(alpha: 0.1),
-                    ),
-                    alignment: Alignment.center,
-                    child: childAvatar != null
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(32),
-                            child: Image.memory(
-                              base64Decode(childAvatar),
-                              width: 58,
-                              height: 58,
-                              fit: BoxFit.cover,
+                  // Profile Photo Frame with Pinch-to-Zoom View & Pencil Edit Badge
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Avatar (Tappable -> Opens FullScreenPhotoViewer)
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => FullScreenPhotoViewer(
+                                title: currentChild.name,
+                                subtitle: '${currentChild.grade} • ${'rollNo'.tr()}: ${(currentChild.rollNumber != null && currentChild.rollNumber!.isNotEmpty) ? currentChild.rollNumber : (currentChild.enrollmentNo.isNotEmpty && currentChild.enrollmentNo != '—' ? currentChild.enrollmentNo : '—')}',
+                                base64Image: childAvatar,
+                                photoUrl: currentChild.photoUrl,
+                                onChangePhoto: () => _handlePhotoUpload(appState, currentChild),
+                              ),
                             ),
-                          )
-                        : (currentChild.photoUrl != null && currentChild.photoUrl!.isNotEmpty
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(32),
-                                child: Image.network(
-                                  currentChild.photoUrl!,
-                                  width: 58,
-                                  height: 58,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) => Container(
-                                    width: 56,
-                                    height: 56,
-                                    decoration: const BoxDecoration(
-                                      shape: BoxShape.circle,
+                          );
+                        },
+                        child: Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.primaryTeal.withValues(alpha: 0.1),
+                          ),
+                          alignment: Alignment.center,
+                          child: childAvatar != null
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(32),
+                                  child: Image.memory(
+                                    base64Decode(childAvatar),
+                                    width: 58,
+                                    height: 58,
+                                    fit: BoxFit.cover,
+                                  ),
+                                )
+                              : (currentChild.photoUrl != null && currentChild.photoUrl!.isNotEmpty
+                                  ? ClipRRect(
+                                      borderRadius: BorderRadius.circular(32),
+                                      child: Image.network(
+                                        currentChild.photoUrl!,
+                                        width: 58,
+                                        height: 58,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (context, error, stackTrace) => Container(
+                                          width: 56,
+                                          height: 56,
+                                          decoration: const BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: Colors.white,
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            currentChild.name.isNotEmpty
+                                                ? currentChild.name.substring(0, 1).toUpperCase()
+                                                : 'S',
+                                            style: const TextStyle(
+                                              color: AppColors.primaryTeal,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 24,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  : Container(
+                                      width: 56,
+                                      height: 56,
+                                      decoration: const BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: Colors.white,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        currentChild.name.isNotEmpty
+                                            ? currentChild.name.substring(0, 1).toUpperCase()
+                                            : 'S',
+                                        style: const TextStyle(
+                                          color: AppColors.primaryTeal,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 24,
+                                        ),
+                                      ),
+                                    )),
+                        ),
+                      ),
+
+                      // Floating Pencil Edit Badge (Tappable -> Opens Gallery directly)
+                      Positioned(
+                        bottom: -2,
+                        right: -2,
+                        child: GestureDetector(
+                          onTap: _isUploading
+                              ? null
+                              : () => _handlePhotoUpload(appState, currentChild),
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.primaryTeal,
+                              border: Border.all(color: Colors.white, width: 2),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 4,
+                                  offset: Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: _isUploading
+                                ? const SizedBox(
+                                    width: 12,
+                                    height: 12,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
                                       color: Colors.white,
                                     ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      currentChild.name.isNotEmpty
-                                          ? currentChild.name.substring(0, 1).toUpperCase()
-                                          : 'S',
-                                      style: const TextStyle(
-                                        color: AppColors.primaryTeal,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 24,
-                                      ),
-                                    ),
+                                  )
+                                : const Icon(
+                                    LucideIcons.pencil,
+                                    size: 13,
+                                    color: Colors.white,
                                   ),
-                                ),
-                              )
-                            : Container(
-                                width: 56,
-                                height: 56,
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white,
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  currentChild.name.isNotEmpty
-                                      ? currentChild.name.substring(0, 1).toUpperCase()
-                                      : 'S',
-                                  style: const TextStyle(
-                                    color: AppColors.primaryTeal,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 24,
-                                  ),
-                                ),
-                              )),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -183,6 +388,47 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                  ),
+                  // 3-dots popup menu
+                  PopupMenuButton<String>(
+                    icon: const Icon(
+                      LucideIcons.ellipsisVertical,
+                      color: AppColors.textMuted,
+                      size: 20,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    elevation: 4,
+                    offset: const Offset(0, 36),
+                    onSelected: (value) {
+                      if (value == 'logout') {
+                        _handleLogout(context, appState);
+                      }
+                    },
+                    itemBuilder: (BuildContext context) => [
+                      PopupMenuItem<String>(
+                        value: 'logout',
+                        child: Row(
+                          children: [
+                            const Icon(
+                              LucideIcons.logOut,
+                              color: Color(0xFF4B5563),
+                              size: 18,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'logout'.tr(),
+                              style: const TextStyle(
+                                color: AppColors.textMain,
+                                fontWeight: FontWeight.w500,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -221,27 +467,6 @@ class ProfileScreen extends StatelessWidget {
                 }).toList(),
               ),
             ),
-            const SizedBox(height: 24),
-
-            // Logout Button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: handleLogout,
-                icon: const Icon(LucideIcons.logOut, color: Colors.white, size: 18),
-                label: Text(
-                  'logout'.tr(),
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.error,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -254,6 +479,15 @@ class ProfileScreen extends StatelessWidget {
 // Child Student Details Profile screen
 class ChildProfileScreen extends StatelessWidget {
   const ChildProfileScreen({super.key});
+
+  String _formatGender(String gender) {
+    if (gender.isEmpty || gender == '—') return '—';
+    final trimmed = gender.trim();
+    if (trimmed.toLowerCase() == 'male') return 'Male';
+    if (trimmed.toLowerCase() == 'female') return 'Female';
+    if (trimmed.toLowerCase() == 'other') return 'Other';
+    return trimmed[0].toUpperCase() + trimmed.substring(1).toLowerCase();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -292,21 +526,21 @@ class ChildProfileScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildDetailItem('fullName'.tr(), child.name),
+              _buildDetailItem('fullName'.tr().isNotEmpty && 'fullName'.tr() != 'fullName' ? 'fullName'.tr() : 'Full Name', child.name),
               const Divider(color: AppColors.border, height: 24),
               _buildDetailItem('class'.tr(), child.grade),
               const Divider(color: AppColors.border, height: 24),
               _buildDetailItem('enrollmentNo'.tr(), child.enrollmentNo),
               const Divider(color: AppColors.border, height: 24),
-              _buildDetailItem('dob'.tr(), child.dob),
+              _buildDetailItem('dateOfBirth'.tr().isNotEmpty && 'dateOfBirth'.tr() != 'dateOfBirth' ? 'dateOfBirth'.tr() : 'Date of Birth', child.dob),
               const Divider(color: AppColors.border, height: 24),
-              _buildDetailItem('gender'.tr(), child.gender),
+              _buildDetailItem('gender'.tr(), _formatGender(child.gender)),
               const Divider(color: AppColors.border, height: 24),
               _buildDetailItem('apaarId'.tr(), child.apaarId),
               const Divider(color: AppColors.border, height: 24),
               _buildDetailItem('penNo'.tr(), child.penNo),
               const Divider(color: AppColors.border, height: 24),
-              _buildDetailItem('studentId'.tr(), child.studentId),
+              _buildDetailItem('rollNo'.tr(), (child.rollNumber != null && child.rollNumber!.trim().isNotEmpty) ? child.rollNumber!.trim() : '—'),
             ],
           ),
         ),

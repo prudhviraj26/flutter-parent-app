@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -341,6 +342,59 @@ class ApiService {
     } catch (e) {
       debugPrint('[ApiService] Failed to remove device token: $e');
       return false;
+    }
+  }
+
+  // Upload Multipart File
+  static Future<dynamic> uploadMultipart(
+    String endpoint, {
+    required File file,
+    String fieldName = 'file',
+    bool requireAuth = true,
+    bool isRetry = false,
+  }) async {
+    try {
+      final url = Uri.parse('$baseUrl$endpoint');
+      final request = http.MultipartRequest('POST', url);
+
+      if (requireAuth) {
+        final token = await getToken();
+        if (token != null && token.isNotEmpty) {
+          request.headers['Authorization'] = 'Bearer $token';
+        }
+      }
+
+      final filename = file.path.split(Platform.pathSeparator).last;
+      request.files.add(
+        await http.MultipartFile.fromPath(fieldName, file.path, filename: filename),
+      );
+
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (response.statusCode == 401 && !isRetry) {
+        final renewed = await refreshTokenSilently();
+        if (renewed) {
+          return await uploadMultipart(
+            endpoint,
+            file: file,
+            fieldName: fieldName,
+            requireAuth: requireAuth,
+            isRetry: true,
+          );
+        }
+      }
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        if (response.body.isNotEmpty) {
+          return jsonDecode(response.body);
+        }
+        return {'success': true};
+      }
+      return null;
+    } catch (e) {
+      debugPrint('[ApiService] uploadMultipart error: $e');
+      return null;
     }
   }
 }

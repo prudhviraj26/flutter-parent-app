@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../constants/colors.dart';
 
@@ -41,8 +42,10 @@ class ComingSoonScreen extends StatelessWidget {
           child: Container(color: AppColors.border, height: 1),
         ),
       ),
-      body: Center(
-        child: SingleChildScrollView(
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 420),
@@ -166,9 +169,9 @@ class ComingSoonScreen extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       elevation: 0,
                     ),
-                    child: const Text(
-                      'Back to Dashboard',
-                      style: TextStyle(
+                    child: Text(
+                      'back'.tr(),
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -178,6 +181,7 @@ class ComingSoonScreen extends StatelessWidget {
               ],
             ),
           ),
+        ),
         ),
       ),
     );

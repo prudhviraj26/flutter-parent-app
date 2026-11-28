@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'dart:convert';
 import '../state/app_state.dart';
 import '../constants/colors.dart';
 import '../widgets/safe_back_scope.dart';
@@ -401,7 +400,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final appState = Provider.of<AppState>(context);
     final attendance = appState.attendance;
     final currentChild = appState.currentChild;
-    final childAvatar = appState.childAvatars[currentChild.id];
+    final childAvatarBytes = appState.childAvatarBytesFor(currentChild.id);
     final isLoading = appState.isAttendanceLoading;
 
     final daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -480,14 +479,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         color: AppColors.primaryTeal,
                       ),
                       alignment: Alignment.center,
-                      child: childAvatar != null
+                      child: childAvatarBytes != null
                           ? ClipRRect(
                               borderRadius: BorderRadius.circular(22),
                               child: Image.memory(
-                                base64Decode(childAvatar),
+                                childAvatarBytes,
                                 width: 44,
                                 height: 44,
                                 fit: BoxFit.cover,
+                                gaplessPlayback: true,
                               ),
                             )
                           : Text(

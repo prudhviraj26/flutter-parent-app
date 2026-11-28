@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 
 import 'package:flutter/material.dart';
@@ -109,6 +110,8 @@ class AppState extends ChangeNotifier {
   }
   List<Child> get children => _children;
   Map<String, String> get childAvatars => _childAvatars;
+  final Map<String, Uint8List> _childAvatarBytes = {};
+  Uint8List? childAvatarBytesFor(String studentId) => _childAvatarBytes[studentId];
 
   String _schoolName = '';
   String get currentSchoolName => _schoolName.isNotEmpty ? _schoolName : 'Veyho School';
@@ -117,6 +120,51 @@ class AppState extends ChangeNotifier {
   String? get schoolLogoUrl => _schoolLogoUrl;
   String? _schoolLogoBase64;
   String? get schoolLogoBase64 => _schoolLogoBase64;
+  Uint8List? _schoolLogoBytes;
+  Uint8List? get schoolLogoBytes => _schoolLogoBytes;
+
+  final Map<String, DateTime> _lastChildSyncTimes = {};
+
+  Uint8List? _decodeBase64Safe(String? b64) {
+    if (b64 == null || b64.isEmpty) return null;
+    try {
+      return base64Decode(b64);
+    } catch (e) {
+      debugPrint('[AppState] Base64 decode error: $e');
+      return null;
+    }
+  }
+
+  void _setSchoolLogoBase64(String? b64) {
+    if (b64 == null || b64.isEmpty) {
+      _schoolLogoBase64 = null;
+      _schoolLogoBytes = null;
+      return;
+    }
+    if (_schoolLogoBase64 == b64 && _schoolLogoBytes != null) {
+      return;
+    }
+    _schoolLogoBase64 = b64;
+    _schoolLogoBytes = _decodeBase64Safe(b64);
+  }
+
+  void _setChildAvatarBase64(String childId, String? b64) {
+    if (b64 == null || b64.isEmpty) {
+      _childAvatars.remove(childId);
+      _childAvatarBytes.remove(childId);
+      return;
+    }
+    if (_childAvatars[childId] == b64 && _childAvatarBytes.containsKey(childId)) {
+      return;
+    }
+    _childAvatars[childId] = b64;
+    final bytes = _decodeBase64Safe(b64);
+    if (bytes != null) {
+      _childAvatarBytes[childId] = bytes;
+    } else {
+      _childAvatarBytes.remove(childId);
+    }
+  }
 
   SchoolConfig get schoolConfig => SchoolConfig(
     name: currentSchoolName,
@@ -166,9 +214,9 @@ class AppState extends ChangeNotifier {
         _loggedIn = true;
         // Silent session re-hydration: Proactively pull ground-truth profile so new fields/models reflect immediately
         try {
-          await fetchLiveProfile().timeout(const Duration(seconds: 4));
+          await fetchLiveProfile(silent: true).timeout(const Duration(seconds: 4));
         } catch (_) {
-          fetchLiveProfile();
+          fetchLiveProfile(silent: true);
         }
         return AuthBootstrapResult.authenticated;
       }
@@ -232,7 +280,7 @@ class AppState extends ChangeNotifier {
       _schoolName = cachedSchool;
     }
     _schoolLogoUrl = _prefs?.getString('veyho_cached_school_logo_url');
-    _schoolLogoBase64 = _prefs?.getString('veyho_cached_school_logo');
+    _setSchoolLogoBase64(_prefs?.getString('veyho_cached_school_logo'));
 
     // Load cached children for instant rendering on cold start
     final cachedChildrenJson = _prefs?.getString('veyho_cached_children');
@@ -312,7 +360,7 @@ class AppState extends ChangeNotifier {
     for (var child in _children) {
       final avatarBase64 = _prefs?.getString('veyho_child_avatar_${child.id}');
       if (avatarBase64 != null) {
-        _childAvatars[child.id] = avatarBase64;
+        _setChildAvatarBase64(child.id, avatarBase64);
       }
     }
 
@@ -329,7 +377,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     if (_loggedIn) {
-      fetchLiveProfile();
+      fetchLiveProfile(silent: true);
     }
   }
 
@@ -371,7 +419,7 @@ class AppState extends ChangeNotifier {
     _lastSyncTime = now;
     debugPrint('[AppState] Auto-refreshing live parent data in background...');
     try {
-      await fetchLiveProfile();
+      await fetchLiveProfile(silent: true);
       if (_children.isNotEmpty && _currentChild != null) {
         await fetchLiveChildData(_currentChild!.id);
       }
@@ -380,11 +428,13 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchLiveProfile() async {
+  Future<void> fetchLiveProfile({bool silent = false}) async {
     if (!_loggedIn) return;
     try {
-      _isLoadingLive = true;
-      notifyListeners();
+      if (!silent) {
+        _isLoadingLive = true;
+        notifyListeners();
+      }
 
       final profile = await ParentApiService.getProfile();
       if (profile['name'] != null && profile['name'].toString().trim().isNotEmpty) {
@@ -406,7 +456,7 @@ class AppState extends ChangeNotifier {
         final cachedLogoPath = _prefs?.getString('veyho_cached_school_logo_path');
         if (_schoolLogoBase64 == null || cachedLogoPath != cleanLogoPath) {
           await _cacheImageLocally(_schoolLogoUrl!, 'veyho_cached_school_logo', (b64) {
-            _schoolLogoBase64 = b64;
+            _setSchoolLogoBase64(b64);
           });
           await _prefs?.setString('veyho_cached_school_logo_path', cleanLogoPath);
         }
@@ -461,7 +511,7 @@ class AppState extends ChangeNotifier {
             final cachedPhotoPath = _prefs?.getString('veyho_child_avatar_path_${child.id}');
             if (!_childAvatars.containsKey(child.id) || cachedPhotoPath != cleanPhotoPath) {
               await _cacheImageLocally(child.photoUrl!, 'veyho_child_avatar_${child.id}', (b64) {
-                _childAvatars[child.id] = b64;
+                _setChildAvatarBase64(child.id, b64);
               });
               await _prefs?.setString('veyho_child_avatar_path_${child.id}', cleanPhotoPath);
             }
@@ -491,8 +541,17 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchLiveChildData(String studentId) async {
+  Future<void> fetchLiveChildData(String studentId, {bool force = false}) async {
     if (studentId.isEmpty) return;
+    final now = DateTime.now();
+    final lastSync = _lastChildSyncTimes[studentId];
+    if (!force &&
+        lastSync != null &&
+        now.difference(lastSync).inSeconds < 5 &&
+        _attendanceDb.containsKey(studentId)) {
+      return;
+    }
+    _lastChildSyncTimes[studentId] = now;
     try {
       final results = await Future.wait([
         ParentApiService.getChildAttendance(studentId).catchError((_) => <String, dynamic>{}),
@@ -501,7 +560,7 @@ class AppState extends ChangeNotifier {
         ParentApiService.getChildEvents(studentId).catchError((_) => <dynamic>[]),
         ParentApiService.getChildHealth(studentId).catchError((_) => <String, dynamic>{}),
         ParentApiService.getChildGallery(studentId).catchError((_) => <Album>[]),
-        syncChildBroadcasts(studentId),
+        syncChildBroadcasts(studentId, silent: true),
       ]);
 
       // 1. Attendance
@@ -974,12 +1033,12 @@ class AppState extends ChangeNotifier {
         for (var child in _children) {
           final avatarBase64 = _prefs?.getString('veyho_child_avatar_${child.id}');
           if (avatarBase64 != null) {
-            _childAvatars[child.id] = avatarBase64;
+            _setChildAvatarBase64(child.id, avatarBase64);
           }
         }
         final cachedLogo = _prefs?.getString('veyho_cached_school_logo');
         if (cachedLogo != null && cachedLogo.isNotEmpty) {
-          _schoolLogoBase64 = cachedLogo;
+          _setSchoolLogoBase64(cachedLogo);
         }
 
         // Synchronize live profile (fetches SAS URLs and caches new/updated assets)
@@ -1040,9 +1099,11 @@ class AppState extends ChangeNotifier {
     _parentName = null;
     _schoolName = '';
     _schoolLogoUrl = null;
-    _schoolLogoBase64 = null;
+    _setSchoolLogoBase64(null);
     // Clear in-memory active state
     _childAvatars.clear();
+    _childAvatarBytes.clear();
+    _lastChildSyncTimes.clear();
     _children = [];
     _currentChild = null;
     _childNoticesDb.clear();
@@ -1077,11 +1138,10 @@ class AppState extends ChangeNotifier {
 
   // Update Child Avatar
   Future<void> updateChildAvatar(String childId, String? base64String) async {
+    _setChildAvatarBase64(childId, base64String);
     if (base64String != null) {
-      _childAvatars[childId] = base64String;
       await _prefs?.setString('veyho_child_avatar_$childId', base64String);
     } else {
-      _childAvatars.remove(childId);
       await _prefs?.remove('veyho_child_avatar_$childId');
     }
     notifyListeners();
@@ -1378,12 +1438,14 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> syncChildBroadcasts(String studentId, {bool forceFull = false}) async {
+  Future<void> syncChildBroadcasts(String studentId, {bool forceFull = false, bool silent = false}) async {
     if (studentId.isEmpty) return;
 
-    _isNoticesLoading = true;
-    _isClassUpdatesLoading = true;
-    notifyListeners();
+    if (!silent) {
+      _isNoticesLoading = true;
+      _isClassUpdatesLoading = true;
+      notifyListeners();
+    }
 
     try {
       final watermarkKey = 'veyho_last_child_broadcast_sync_${_mobile}_$studentId';
@@ -1518,7 +1580,9 @@ class AppState extends ChangeNotifier {
     } finally {
       _isNoticesLoading = false;
       _isClassUpdatesLoading = false;
-      notifyListeners();
+      if (!silent) {
+        notifyListeners();
+      }
     }
   }
 
@@ -1627,8 +1691,11 @@ class AppState extends ChangeNotifier {
     if (currentChild.id.isEmpty) return;
     try {
       final res = await ParentApiService.getChatThread(currentChild.id);
+      bool workingHoursChanged = false;
       if (res['schoolWorkingHours'] != null) {
+        final hadHours = _schoolWorkingHours != null;
         _schoolWorkingHours = SchoolWorkingHours.fromJson(res['schoolWorkingHours'] as Map<String, dynamic>?);
+        workingHoursChanged = !hadHours;
       }
       final threadId = res['threadId']?.toString();
       final staffId = (res['teacherId'] ?? res['staffId'])?.toString();
@@ -1652,6 +1719,17 @@ class AppState extends ChangeNotifier {
       );
 
       final existing = idx != -1 ? list[idx] : null;
+      final bool unchanged = !workingHoursChanged &&
+          existing != null &&
+          existing.threadId == (threadId ?? existing.threadId) &&
+          existing.staffId == (staffId ?? existing.staffId) &&
+          existing.unreadCount == uCount &&
+          existing.messages.length == msgs.length &&
+          (msgs.isEmpty ||
+              (existing.messages.last.id == msgs.last.id &&
+                  existing.messages.last.readAt == msgs.last.readAt &&
+                  existing.messages.last.isDeleted == msgs.last.isDeleted));
+
       final resolvedId = existing?.id ?? staffId ?? threadId ?? 'ct_${currentChild.id}';
       final teacherEntry = Teacher(
         id: resolvedId,
@@ -1675,7 +1753,9 @@ class AppState extends ChangeNotifier {
         list.insert(0, teacherEntry);
       }
       _teachersDb[currentChild.id] = list;
-      notifyListeners();
+      if (!unchanged) {
+        notifyListeners();
+      }
     } catch (e) {
       debugPrint('Error fetching chat for child: $e');
     }

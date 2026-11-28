@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -170,7 +169,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
     final appState = Provider.of<AppState>(context);
     final allAlbums = appState.albums;
     final currentChild = appState.currentChild;
-    final childAvatar = appState.childAvatars[currentChild.id];
+    final childAvatarBytes = appState.childAvatarBytesFor(currentChild.id);
     final isLoading = appState.isGalleryLoading;
 
     final filteredAlbums = _selectedCategory == 'ALL'
@@ -228,14 +227,15 @@ class _GalleryScreenState extends State<GalleryScreen> {
                         color: AppColors.primaryTeal,
                       ),
                       alignment: Alignment.center,
-                      child: childAvatar != null
+                      child: childAvatarBytes != null
                           ? ClipRRect(
                               borderRadius: BorderRadius.circular(18),
                               child: Image.memory(
-                                base64Decode(childAvatar),
+                                childAvatarBytes,
                                 width: 36,
                                 height: 36,
                                 fit: BoxFit.cover,
+                                gaplessPlayback: true,
                               ),
                             )
                           : Text(
@@ -1409,7 +1409,7 @@ class _EventsScreenState extends State<EventsScreen> {
     final appState = Provider.of<AppState>(context);
     final allEvents = appState.events;
     final currentChild = appState.currentChild;
-    final childAvatar = appState.childAvatars[currentChild.id];
+    final childAvatarBytes = appState.childAvatarBytesFor(currentChild.id);
     final isLoading = appState.isEventsLoading;
 
     // Filter events based on category
@@ -1539,14 +1539,15 @@ class _EventsScreenState extends State<EventsScreen> {
                         color: AppColors.primaryTeal,
                       ),
                       alignment: Alignment.center,
-                      child: childAvatar != null
+                      child: childAvatarBytes != null
                           ? ClipRRect(
                               borderRadius: BorderRadius.circular(19),
                               child: Image.memory(
-                                base64Decode(childAvatar),
+                                childAvatarBytes,
                                 width: 38,
                                 height: 38,
                                 fit: BoxFit.cover,
+                                gaplessPlayback: true,
                               ),
                             )
                           : Text(

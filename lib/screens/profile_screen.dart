@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -168,7 +167,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
     final currentChild = appState.currentChild;
-    final childAvatar = appState.childAvatars[currentChild.id];
+    final childAvatarBytes = appState.childAvatarBytesFor(currentChild.id);
 
     final menuItems = [
       {'icon': LucideIcons.user, 'title': 'studentProfile'.tr(), 'route': '/profile/child'},
@@ -238,7 +237,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               builder: (_) => FullScreenPhotoViewer(
                                 title: currentChild.name,
                                 subtitle: '${currentChild.grade} • ${'rollNo'.tr()}: ${(currentChild.rollNumber != null && currentChild.rollNumber!.isNotEmpty) ? currentChild.rollNumber : (currentChild.enrollmentNo.isNotEmpty && currentChild.enrollmentNo != '—' ? currentChild.enrollmentNo : '—')}',
-                                base64Image: childAvatar,
+                                imageBytes: childAvatarBytes,
                                 photoUrl: currentChild.photoUrl,
                                 onChangePhoto: () => _handlePhotoUpload(appState, currentChild),
                               ),
@@ -253,14 +252,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             color: AppColors.primaryTeal.withValues(alpha: 0.1),
                           ),
                           alignment: Alignment.center,
-                          child: childAvatar != null
+                          child: childAvatarBytes != null
                               ? ClipRRect(
                                   borderRadius: BorderRadius.circular(32),
                                   child: Image.memory(
-                                    base64Decode(childAvatar),
+                                    childAvatarBytes,
                                     width: 58,
                                     height: 58,
                                     fit: BoxFit.cover,
+                                    gaplessPlayback: true,
                                   ),
                                 )
                               : (currentChild.photoUrl != null && currentChild.photoUrl!.isNotEmpty
@@ -271,6 +271,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         width: 58,
                                         height: 58,
                                         fit: BoxFit.cover,
+                                        gaplessPlayback: true,
                                         errorBuilder: (context, error, stackTrace) => Container(
                                           width: 56,
                                           height: 56,

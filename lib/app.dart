@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'state/app_state.dart';
 import 'constants/colors.dart';
 import 'services/notification_navigation_service.dart';
 
@@ -26,9 +24,7 @@ class ParentApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<AppState>(
-      builder: (context, appState, child) {
-        return MaterialApp(
+    return MaterialApp(
           navigatorKey: NotificationNavigationService.navigatorKey,
           title: 'School Parent App',
           debugShowCheckedModeBanner: false,
@@ -90,7 +86,5 @@ class ParentApp extends StatelessWidget {
             '/exam-details': (context) => const ExamDetailsScreen(),
           },
         );
-      },
-    );
   }
 }

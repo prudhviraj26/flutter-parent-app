@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -57,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     // Retrieve active student metrics from state
     final events = appState.events;
-    final childAvatar = appState.childAvatars[currentChild.id];
+    final childAvatarBytes = appState.childAvatarBytesFor(currentChild.id);
 
     // Compute upcoming events & holidays count (occurring today or in future)
     final now = DateTime.now();
@@ -109,12 +108,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   ],
                                 ),
                                 clipBehavior: Clip.antiAlias,
-                                child: appState.schoolLogoBase64 != null
+                                child: appState.schoolLogoBytes != null
                                     ? Padding(
                                         padding: const EdgeInsets.all(4),
                                         child: Image.memory(
-                                          base64Decode(appState.schoolLogoBase64!),
+                                          appState.schoolLogoBytes!,
                                           fit: BoxFit.contain,
+                                          gaplessPlayback: true,
                                         ),
                                       )
                                     : (appState.schoolLogoUrl != null && appState.schoolLogoUrl!.isNotEmpty
@@ -123,6 +123,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             child: Image.network(
                                               appState.schoolLogoUrl!,
                                               fit: BoxFit.contain,
+                                              gaplessPlayback: true,
                                               errorBuilder: (context, error, stackTrace) => const Icon(
                                                 LucideIcons.school,
                                                 color: AppColors.primaryTeal,
@@ -214,14 +215,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               color: Colors.white.withValues(alpha: 0.2),
                             ),
                             alignment: Alignment.center,
-                            child: childAvatar != null
+                            child: childAvatarBytes != null
                                 ? ClipRRect(
                                     borderRadius: BorderRadius.circular(20),
                                     child: Image.memory(
-                                      base64Decode(childAvatar),
+                                      childAvatarBytes,
                                       width: 34,
                                       height: 34,
                                       fit: BoxFit.cover,
+                                      gaplessPlayback: true,
                                     ),
                                   )
                                 : (currentChild.photoUrl != null && currentChild.photoUrl!.isNotEmpty
@@ -232,6 +234,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           width: 34,
                                           height: 34,
                                           fit: BoxFit.cover,
+                                          gaplessPlayback: true,
                                           errorBuilder: (context, error, stackTrace) => Container(
                                             width: 32,
                                             height: 32,

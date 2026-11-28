@@ -23,6 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final FocusNode _passwordFocusNode = FocusNode();
 
   bool _isLoading = false;
+  bool _isPostAuthTransitioning = false;
   bool _obscurePassword = true;
 
   void _handleLogin() async {
@@ -61,6 +62,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (mounted) {
         if (success) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() {
+            _isPostAuthTransitioning = true;
+          });
+
           // Check if legal assent is needed (first time on device or major version bump)
           final needsConsent = await appState.checkNeedsLegalAssent();
           if (needsConsent && mounted) {
@@ -75,6 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
               if (mounted) {
                 setState(() {
                   _isLoading = false;
+                  _isPostAuthTransitioning = false;
                 });
               }
               return;
@@ -89,9 +96,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
           if (mounted) {
             if (appState.mustChangePassword) {
-              Navigator.pushReplacementNamed(context, '/set-new-password');
+              Navigator.pushNamedAndRemoveUntil(context, '/set-new-password', (route) => false);
             } else {
-              Navigator.pushReplacementNamed(context, '/home');
+              Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
             }
             // Seamlessly register device push token in background without blocking or flipping screen
             NotificationNavigationService.requestPermissionAndRegister();
@@ -99,6 +106,7 @@ class _LoginScreenState extends State<LoginScreen> {
         } else {
           setState(() {
             _isLoading = false;
+            _isPostAuthTransitioning = false;
           });
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -113,6 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
+          _isPostAuthTransitioning = false;
         });
         String errorMsg = e.toString().replaceAll('Exception: ', '').trim();
         if (errorMsg.toLowerCase().startsWith('network error:')) {
@@ -141,8 +150,17 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appState = Provider.of<AppState>(context);
-    final String language = appState.language;
+    final appState = Provider.of<AppState>(context, listen: false);
+    final String language = context.select<AppState, String>((s) => s.language);
+
+    if (_isPostAuthTransitioning) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primaryTeal),
+        ),
+      );
+    }
 
     // Company Name Dynamic mapping
     String companyName = appState.veyhoBranding['companyName']!;
@@ -371,11 +389,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _buildLangChip(context, appState, 'en', 'English'),
+                      _buildLangChip(context, appState, language, 'en', 'English'),
                       const SizedBox(width: 8),
-                      _buildLangChip(context, appState, 'hi', 'हिंदी'),
+                      _buildLangChip(context, appState, language, 'hi', 'हिंदी'),
                       const SizedBox(width: 8),
-                      _buildLangChip(context, appState, 'mr', 'मराठी'),
+                      _buildLangChip(context, appState, language, 'mr', 'मराठी'),
                     ],
                   ),
 
@@ -402,8 +420,8 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildLangChip(BuildContext context, AppState appState, String code, String label) {
-    final bool isSelected = appState.language == code;
+  Widget _buildLangChip(BuildContext context, AppState appState, String selectedLanguage, String code, String label) {
+    final bool isSelected = selectedLanguage == code;
     return GestureDetector(
       onTap: () {
         appState.setLanguage(code);

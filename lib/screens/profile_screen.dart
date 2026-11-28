@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../models/models.dart';
+import '../utils/date_formatter.dart';
 import '../state/app_state.dart';
 import '../constants/colors.dart';
 import '../widgets/bottom_nav.dart';
@@ -533,7 +534,10 @@ class ChildProfileScreen extends StatelessWidget {
               const Divider(color: AppColors.border, height: 24),
               _buildDetailItem('enrollmentNo'.tr(), child.enrollmentNo),
               const Divider(color: AppColors.border, height: 24),
-              _buildDetailItem('dateOfBirth'.tr().isNotEmpty && 'dateOfBirth'.tr() != 'dateOfBirth' ? 'dateOfBirth'.tr() : 'Date of Birth', child.dob),
+              _buildDetailItem(
+                'dateOfBirth'.tr().isNotEmpty && 'dateOfBirth'.tr() != 'dateOfBirth' ? 'dateOfBirth'.tr() : 'Date of Birth',
+                DateFormatter.formatDisplayDate(child.dob, fallback: '—'),
+              ),
               const Divider(color: AppColors.border, height: 24),
               _buildDetailItem('gender'.tr(), _formatGender(child.gender)),
               const Divider(color: AppColors.border, height: 24),

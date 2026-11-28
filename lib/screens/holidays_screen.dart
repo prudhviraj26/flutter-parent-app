@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../constants/colors.dart';
 import '../widgets/safe_back_scope.dart';
 import '../models/models.dart';
+import '../utils/date_formatter.dart';
 import '../state/app_state.dart';
 
 class HolidayTheme {
@@ -847,7 +848,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${holiday.date} ${holiday.month} ${holiday.fullDate.year} • ${holiday.day}',
+                            '${DateFormatter.formatDisplayDate(holiday.fullDate)} • ${holiday.day}',
                             style: const TextStyle(
                               fontSize: 11.5,
                               color: Color(0xFF64748B),

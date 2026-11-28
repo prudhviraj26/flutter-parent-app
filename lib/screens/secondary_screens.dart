@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../state/app_state.dart';
 import '../models/models.dart';
+import '../utils/date_formatter.dart';
 import '../constants/colors.dart';
 import '../widgets/safe_back_scope.dart';
 import '../widgets/coming_soon_placeholder.dart';
@@ -530,7 +531,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                               const Icon(LucideIcons.calendar, size: 12, color: Color(0xFFE2E8F0)),
                                               const SizedBox(width: 5),
                                               Text(
-                                                album.eventDate,
+                                                DateFormatter.formatDisplayDate(album.eventDate),
                                                 style: const TextStyle(
                                                   fontSize: 11,
                                                   color: Color(0xFFE2E8F0),
@@ -1854,8 +1855,8 @@ class EventDetailScreen extends StatelessWidget {
       parsedDate = DateTime.tryParse(event.date);
     }
     final fullDateStr = parsedDate != null
-        ? DateFormat('EEEE, d MMMM yyyy').format(parsedDate)
-        : event.date;
+        ? DateFormatter.formatWithWeekday(parsedDate)
+        : DateFormatter.formatDisplayDate(event.date);
 
     final catBg = _getCategoryBg(event.category);
     final catColor = _getCategoryText(event.category);

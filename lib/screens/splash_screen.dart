@@ -84,9 +84,13 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
         );
       }
       if (mounted) {
-        Navigator.pushReplacementNamed(context, '/home');
-        NotificationNavigationService.checkInitialNotification();
-        NotificationNavigationService.requestPermissionAndRegister();
+        if (appState.mustChangePassword) {
+          Navigator.pushReplacementNamed(context, '/set-new-password');
+        } else {
+          Navigator.pushReplacementNamed(context, '/home');
+          NotificationNavigationService.checkInitialNotification();
+          NotificationNavigationService.requestPermissionAndRegister();
+        }
       }
     } else {
       Navigator.pushReplacementNamed(context, '/login');

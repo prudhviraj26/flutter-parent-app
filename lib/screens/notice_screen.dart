@@ -5,6 +5,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
 import '../models/models.dart';
+import '../utils/date_formatter.dart';
 import '../constants/colors.dart';
 import '../services/attachment_local_store.dart';
 import 'secondary_screens.dart';
@@ -27,8 +28,25 @@ class NoticeScreen extends StatefulWidget {
 class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver {
   String _searchTerm = '';
   NoticeFilterType _selectedFilter = NoticeFilterType.all;
+  bool _didApplyArg = false;
   bool _isSearchOpen = false;
   final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didApplyArg) {
+      final arg = ModalRoute.of(context)?.settings.arguments as String?;
+      if (arg == 'Class') {
+        _selectedFilter = NoticeFilterType.classNotice;
+      } else if (arg == 'School') {
+        _selectedFilter = NoticeFilterType.school;
+      } else if (arg == 'Unread') {
+        _selectedFilter = NoticeFilterType.unread;
+      }
+      _didApplyArg = true;
+    }
+  }
 
   @override
   void initState() {
@@ -358,9 +376,11 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
-                                        notice.dateTime.millisecondsSinceEpoch > 0
-                                            ? DateFormat('yyyy-MM-dd').format(notice.dateTime)
-                                            : notice.date,
+                                        DateFormatter.formatDisplayDate(
+                                          notice.dateTime.millisecondsSinceEpoch > 0
+                                              ? notice.dateTime
+                                              : notice.date,
+                                        ),
                                         style: const TextStyle(
                                           fontSize: 11,
                                           color: Color(0xFF64748B),
@@ -775,10 +795,9 @@ class NoticeDetailScreen extends StatelessWidget {
   const NoticeDetailScreen({super.key, required this.notice});
 
   String _formatDate(Notice notice) {
-    if (notice.dateTime.millisecondsSinceEpoch > 0) {
-      return DateFormat('yyyy-MM-dd').format(notice.dateTime);
-    }
-    return notice.date;
+    return DateFormatter.formatDisplayDate(
+      notice.dateTime.millisecondsSinceEpoch > 0 ? notice.dateTime : notice.date,
+    );
   }
 
   Future<void> _openAttachment(BuildContext context, NoticeAttachment att) async {

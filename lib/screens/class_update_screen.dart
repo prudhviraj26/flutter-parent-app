@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../state/app_state.dart';
 import '../models/models.dart';
+import '../utils/date_formatter.dart';
 import '../constants/colors.dart';
 import '../widgets/safe_back_scope.dart';
 import '../services/attachment_local_store.dart';
@@ -373,7 +374,11 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
-                                        update.date,
+                                        DateFormatter.formatDisplayDate(
+                                          update.dateTime.millisecondsSinceEpoch > 0
+                                              ? update.dateTime
+                                              : update.date,
+                                        ),
                                         style: const TextStyle(
                                           fontSize: 11,
                                           color: Color(0xFF64748B),
@@ -887,7 +892,11 @@ class ClassUpdateDetailScreen extends StatelessWidget {
                       const Icon(LucideIcons.calendar, color: Colors.white70, size: 14),
                       const SizedBox(width: 6),
                       Text(
-                        update.date,
+                        DateFormatter.formatDisplayDate(
+                          update.dateTime.millisecondsSinceEpoch > 0
+                              ? update.dateTime
+                              : update.date,
+                        ),
                         style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
                       ),
                       const SizedBox(width: 14),

@@ -9,7 +9,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
+import '../utils/date_formatter.dart';
 import '../services/api_service.dart';
+import '../services/device_info_service.dart';
 import '../services/parent_api_service.dart';
 import '../services/gallery_local_store.dart';
 import '../services/attachment_local_store.dart';
@@ -27,8 +29,10 @@ class AppState extends ChangeNotifier {
   // Language & Session
   String _language = 'en';
   bool _loggedIn = false;
+  String? _parentId;
   String? _mobile;
   String? _parentName;
+  String? _cachedDeviceUuid;
 
   // Selected Child Specs
   Child? _currentChild;
@@ -323,13 +327,18 @@ class AppState extends ChangeNotifier {
           _loggedIn = false;
         } else {
           _loggedIn = userData['loggedIn'] as bool? ?? false;
+          _parentId = userData['userId'] as String?;
           _mobile = userData['mobile'] as String?;
           _parentName = (userData['parentName'] as String?) ?? _prefs?.getString('veyho_cached_parent_name');
           _mustChangePassword = userData['mustChangePassword'] as bool? ?? false;
-          _acceptedTermsVersion = userData['acceptedTermsVersion'] as String? ??
-              (_mobile != null && _mobile!.isNotEmpty ? _prefs?.getString('veyho_accepted_terms_$_mobile') : null);
-          _acceptedPrivacyVersion = userData['acceptedPrivacyVersion'] as String? ??
-              (_mobile != null && _mobile!.isNotEmpty ? _prefs?.getString('veyho_accepted_privacy_$_mobile') : null);
+          final deviceUuid = await _getDeviceUuid();
+          final (storedTerms, storedPrivacy) = _readDeviceConsent(
+            userId: _parentId,
+            legacyMobile: _mobile,
+            deviceUuid: deviceUuid,
+          );
+          _acceptedTermsVersion = userData['acceptedTermsVersion'] as String? ?? storedTerms;
+          _acceptedPrivacyVersion = userData['acceptedPrivacyVersion'] as String? ?? storedPrivacy;
         }
       } catch (e) {
         _prefs?.remove('veyho_parent_user');
@@ -437,6 +446,26 @@ class AppState extends ChangeNotifier {
       }
 
       final profile = await ParentApiService.getProfile();
+      final fetchedParentId = profile['id']?.toString();
+      if (fetchedParentId != null && fetchedParentId.isNotEmpty) {
+        _parentId = fetchedParentId;
+      }
+      final deviceUuid = await _getDeviceUuid();
+      final serverTerms = profile['acceptedTermsVersion'] as String?;
+      final serverPrivacy = profile['acceptedPrivacyVersion'] as String?;
+      if (serverTerms != null && serverTerms.isNotEmpty) {
+        _acceptedTermsVersion = serverTerms;
+        if (_parentId != null && _parentId!.isNotEmpty) {
+          await _prefs?.setString(_deviceConsentKey('terms', _parentId!, deviceUuid), serverTerms);
+        }
+      }
+      if (serverPrivacy != null && serverPrivacy.isNotEmpty) {
+        _acceptedPrivacyVersion = serverPrivacy;
+        if (_parentId != null && _parentId!.isNotEmpty) {
+          await _prefs?.setString(_deviceConsentKey('privacy', _parentId!, deviceUuid), serverPrivacy);
+        }
+      }
+      await _persistParentUserSession();
       if (profile['name'] != null && profile['name'].toString().trim().isNotEmpty) {
         _parentName = profile['name'].toString().trim();
         await _prefs?.setString('veyho_cached_parent_name', _parentName!);
@@ -465,18 +494,10 @@ class AppState extends ChangeNotifier {
       if (profile['children'] != null && (profile['children'] as List).isNotEmpty) {
         final List childrenList = profile['children'];
         _children = childrenList.map<Child>((c) {
-          String dobFormatted = '—';
-          if (c['dateOfBirth'] != null) {
-            final s = c['dateOfBirth'].toString();
-            if (s.contains('-') && s.length >= 10) {
-              final parts = s.substring(0, 10).split('-');
-              if (parts.length == 3) {
-                dobFormatted = '${parts[2]}-${parts[1]}-${parts[0]}';
-              }
-            } else {
-              dobFormatted = s;
-            }
-          }
+          final String dobFormatted = DateFormatter.formatDisplayDate(
+            c['dateOfBirth'],
+            fallback: '—',
+          );
 
           if (c['healthRecord'] != null && c['healthRecord'] is Map<String, dynamic>) {
             _healthRecordsDb[c['id'].toString()] =
@@ -865,6 +886,58 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<String> _getDeviceUuid() async {
+    if (_cachedDeviceUuid != null && _cachedDeviceUuid!.isNotEmpty) {
+      return _cachedDeviceUuid!;
+    }
+    try {
+      final telemetry = await DeviceInfoService.getDeviceTelemetry();
+      if (telemetry.deviceUuid.isNotEmpty) {
+        _cachedDeviceUuid = telemetry.deviceUuid;
+        return telemetry.deviceUuid;
+      }
+    } catch (_) {}
+    return 'unknown-device';
+  }
+
+  String _deviceConsentKey(String type, String userId, String deviceUuid) =>
+      'veyho_accepted_${type}_${userId}_$deviceUuid';
+
+  (String?, String?) _readDeviceConsent({
+    required String? userId,
+    required String? legacyMobile,
+    required String deviceUuid,
+  }) {
+    final terms = (userId != null && userId.isNotEmpty
+            ? _prefs?.getString(_deviceConsentKey('terms', userId, deviceUuid))
+            : null) ??
+        (legacyMobile != null && legacyMobile.isNotEmpty
+            ? _prefs?.getString('veyho_accepted_terms_$legacyMobile')
+            : null);
+    final privacy = (userId != null && userId.isNotEmpty
+            ? _prefs?.getString(_deviceConsentKey('privacy', userId, deviceUuid))
+            : null) ??
+        (legacyMobile != null && legacyMobile.isNotEmpty
+            ? _prefs?.getString('veyho_accepted_privacy_$legacyMobile')
+            : null);
+    return (terms, privacy);
+  }
+
+  Future<void> _persistParentUserSession() async {
+    if (!_loggedIn) return;
+    final userData = {
+      'loggedIn': true,
+      if (_parentId != null && _parentId!.isNotEmpty) 'userId': _parentId,
+      'mobile': _mobile,
+      'role': 'parent',
+      'parentName': _parentName,
+      'mustChangePassword': _mustChangePassword,
+      'acceptedTermsVersion': _acceptedTermsVersion,
+      'acceptedPrivacyVersion': _acceptedPrivacyVersion,
+    };
+    await _prefs?.setString('veyho_parent_user', json.encode(userData));
+  }
+
   // Legal Consent Check & Agreement
   Future<bool> checkNeedsLegalAssent() async {
     try {
@@ -879,10 +952,15 @@ class AppState extends ChangeNotifier {
       final termsMajor = terms?['isMajor'] == true;
       final privacyMajor = privacy?['isMajor'] == true;
 
-      final userTerms = _acceptedTermsVersion ??
-          (_mobile != null && _mobile!.isNotEmpty ? _prefs?.getString('veyho_accepted_terms_$_mobile') : null);
-      final userPrivacy = _acceptedPrivacyVersion ??
-          (_mobile != null && _mobile!.isNotEmpty ? _prefs?.getString('veyho_accepted_privacy_$_mobile') : null);
+      final deviceUuid = await _getDeviceUuid();
+      final (storedTerms, storedPrivacy) = _readDeviceConsent(
+        userId: _parentId,
+        legacyMobile: _mobile,
+        deviceUuid: deviceUuid,
+      );
+
+      final userTerms = _acceptedTermsVersion ?? storedTerms;
+      final userPrivacy = _acceptedPrivacyVersion ?? storedPrivacy;
 
       if (userTerms == null || userPrivacy == null) {
         return true;
@@ -894,6 +972,9 @@ class AppState extends ChangeNotifier {
       if (privacyMajor && userPrivacy != targetPrivacyVer) {
         return true;
       }
+
+      _acceptedTermsVersion ??= userTerms;
+      _acceptedPrivacyVersion ??= userPrivacy;
 
       return false;
     } catch (e) {
@@ -909,31 +990,27 @@ class AppState extends ChangeNotifier {
     _acceptedTermsVersion = termsVersion;
     _acceptedPrivacyVersion = privacyVersion;
 
-    if (_mobile != null && _mobile!.isNotEmpty) {
-      await _prefs?.setString('veyho_accepted_terms_$_mobile', termsVersion);
-      await _prefs?.setString('veyho_accepted_privacy_$_mobile', privacyVersion);
+    final deviceUuid = await _getDeviceUuid();
+    final keyUserId = (_parentId != null && _parentId!.isNotEmpty) ? _parentId! : (_mobile ?? '');
+    if (keyUserId.isNotEmpty) {
+      await _prefs?.setString(_deviceConsentKey('terms', keyUserId, deviceUuid), termsVersion);
+      await _prefs?.setString(_deviceConsentKey('privacy', keyUserId, deviceUuid), privacyVersion);
     }
 
-    final userJson = _prefs?.getString('veyho_parent_user');
-    if (userJson != null) {
-      try {
-        final Map<String, dynamic> userData = json.decode(userJson);
-        userData['acceptedTermsVersion'] = termsVersion;
-        userData['acceptedPrivacyVersion'] = privacyVersion;
-        await _prefs?.setString('veyho_parent_user', json.encode(userData));
-      } catch (_) {}
-    }
+    await _persistParentUserSession();
     notifyListeners();
   }
 
   // User Authentication Sets
   Future<bool> login(String mobileNumber, String password) async {
     try {
+      final deviceUuid = await _getDeviceUuid();
       final res = await ApiService.post('/auth/login', {
         'mobile': mobileNumber,
         'password': password,
         'platform': 'mobile',
         'app': 'parent',
+        if (deviceUuid.isNotEmpty && deviceUuid != 'unknown-device') 'deviceUuid': deviceUuid,
       }, requireAuth: false);
 
       if (res is Map<String, dynamic> && res['accessToken'] != null) {
@@ -952,29 +1029,41 @@ class AppState extends ChangeNotifier {
         await ApiService.saveTokens(accessToken: accessToken, refreshToken: refreshToken);
 
         _loggedIn = true;
+        _parentId = user?['id']?.toString();
         _mobile = mobileNumber;
         if (res['user'] != null && res['user']['name'] != null && res['user']['name'].toString().trim().isNotEmpty) {
           _parentName = res['user']['name'].toString().trim();
           await _prefs?.setString('veyho_cached_parent_name', _parentName!);
         }
         _mustChangePassword = res['mustChangePassword'] as bool? ?? false;
+        final (storedTerms, storedPrivacy) = _readDeviceConsent(
+          userId: _parentId,
+          legacyMobile: mobileNumber,
+          deviceUuid: deviceUuid,
+        );
         _acceptedTermsVersion = res['acceptedTermsVersion'] as String? ??
             res['user']?['acceptedTermsVersion'] as String? ??
-            _prefs?.getString('veyho_accepted_terms_$mobileNumber');
+            storedTerms;
         _acceptedPrivacyVersion = res['acceptedPrivacyVersion'] as String? ??
             res['user']?['acceptedPrivacyVersion'] as String? ??
-            _prefs?.getString('veyho_accepted_privacy_$mobileNumber');
+            storedPrivacy;
 
-        final userData = {
-          'loggedIn': true,
-          'mobile': mobileNumber,
-          'role': 'parent',
-          'parentName': _parentName,
-          'mustChangePassword': _mustChangePassword,
-          'acceptedTermsVersion': _acceptedTermsVersion,
-          'acceptedPrivacyVersion': _acceptedPrivacyVersion,
-        };
-        await _prefs?.setString('veyho_parent_user', json.encode(userData));
+        if (_parentId != null && _parentId!.isNotEmpty) {
+          if (_acceptedTermsVersion != null && _acceptedTermsVersion!.isNotEmpty) {
+            await _prefs?.setString(
+              _deviceConsentKey('terms', _parentId!, deviceUuid),
+              _acceptedTermsVersion!,
+            );
+          }
+          if (_acceptedPrivacyVersion != null && _acceptedPrivacyVersion!.isNotEmpty) {
+            await _prefs?.setString(
+              _deviceConsentKey('privacy', _parentId!, deviceUuid),
+              _acceptedPrivacyVersion!,
+            );
+          }
+        }
+
+        await _persistParentUserSession();
 
         // Reset and load user-scoped read tracking
         _readNoticeIds.clear();
@@ -991,18 +1080,10 @@ class AppState extends ChangeNotifier {
             final List childrenList = res['user']['children'];
             if (childrenList.isNotEmpty) {
               _children = childrenList.map<Child>((c) {
-                String dobFormatted = '—';
-                if (c['dateOfBirth'] != null) {
-                  final s = c['dateOfBirth'].toString();
-                  if (s.contains('-') && s.length >= 10) {
-                    final parts = s.substring(0, 10).split('-');
-                    if (parts.length == 3) {
-                      dobFormatted = '${parts[2]}-${parts[1]}-${parts[0]}';
-                    }
-                  } else {
-                    dobFormatted = s;
-                  }
-                }
+                final String dobFormatted = DateFormatter.formatDisplayDate(
+                  c['dateOfBirth'],
+                  fallback: '—',
+                );
 
                 return Child(
                   id: c['id'].toString(),
@@ -1041,11 +1122,14 @@ class AppState extends ChangeNotifier {
           _setSchoolLogoBase64(cachedLogo);
         }
 
-        // Synchronize live profile (fetches SAS URLs and caches new/updated assets)
-        await fetchLiveProfile();
+        // Synchronize live profile (fetches SAS URLs and caches new/updated assets),
+        // deferring dashboard syncs until mandatory password setup completes.
+        if (!_mustChangePassword) {
+          await fetchLiveProfile();
 
-        if (_children.isNotEmpty) {
-          await fetchLiveChildData(currentChild.id);
+          if (_children.isNotEmpty) {
+            await fetchLiveChildData(currentChild.id);
+          }
         }
 
         notifyListeners();
@@ -1065,6 +1149,7 @@ class AppState extends ChangeNotifier {
     required String newPassword,
   }) async {
     try {
+      final wasMustChangePassword = _mustChangePassword;
       final res = await ApiService.post('/auth/change-password', {
         'currentPassword': currentPassword,
         'newPassword': newPassword,
@@ -1081,6 +1166,9 @@ class AppState extends ChangeNotifier {
           } catch (_) {}
         }
         notifyListeners();
+        if (wasMustChangePassword) {
+          fetchLiveProfile(silent: true);
+        }
         return {'success': true};
       }
     } catch (e) {
@@ -1095,8 +1183,13 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     _loggedIn = false;
+    _mustChangePassword = false;
+    _parentId = null;
     _mobile = null;
     _parentName = null;
+    _acceptedTermsVersion = null;
+    _acceptedPrivacyVersion = null;
+    _activeLegalDocs = null;
     _schoolName = '';
     _schoolLogoUrl = null;
     _setSchoolLogoBase64(null);

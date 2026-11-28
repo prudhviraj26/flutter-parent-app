@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:easy_localization/easy_localization.dart';
 import '../state/app_state.dart';
 import '../constants/colors.dart';
 
@@ -153,22 +152,6 @@ class _MandatoryChangePasswordScreenState extends State<MandatoryChangePasswordS
               fontWeight: FontWeight.bold,
             ),
           ),
-          actions: [
-            TextButton.icon(
-              onPressed: () async {
-                await appState.logout();
-                if (context.mounted) {
-                  Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-                }
-              },
-              icon: const Icon(LucideIcons.logOut, size: 16, color: AppColors.error),
-              label: Text(
-                'logout'.tr(),
-                style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.bold, fontSize: 13),
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(1),
             child: Container(color: AppColors.border, height: 1),

@@ -6,6 +6,7 @@ import '../state/app_state.dart';
 import '../constants/colors.dart';
 import '../widgets/safe_back_scope.dart';
 import '../models/models.dart';
+import '../utils/date_formatter.dart';
 
 class AttendanceScreen extends StatefulWidget {
   const AttendanceScreen({super.key});
@@ -216,7 +217,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     AttendanceCalendarDay? dayData,
   ) {
     final date = DateTime(_selectedYear, _selectedMonth, dayNumber);
-    final formattedDate = DateFormat('EEEE, d MMMM yyyy').format(date);
+    final formattedDate = DateFormatter.formatWithWeekday(date);
     final status = dayData?.status ?? '-';
     final statusName = _getStatusFullName(status);
     final reason = dayData?.reason ?? '';

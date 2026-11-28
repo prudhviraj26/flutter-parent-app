@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../state/app_state.dart';
 import '../models/models.dart';
+import '../utils/date_formatter.dart';
 import '../constants/colors.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/safe_back_scope.dart';
@@ -390,10 +391,8 @@ class _TalkToTeacherScreenState extends State<TalkToTeacherScreen> {
       return "$hour12:${localDt.minute.toString().padLeft(2, '0')} $period";
     } else if (diffDays == 1) {
       return 'Yesterday';
-    } else if (localDt.year == now.year) {
-      return "${localDt.day}/${localDt.month}";
     }
-    return "${localDt.day}/${localDt.month}/${localDt.year}";
+    return DateFormatter.formatDisplayDate(localDt);
   }
 }
 
@@ -934,10 +933,8 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
       text = 'Today';
     } else if (diffDays == 1) {
       text = 'Yesterday';
-    } else if (date.year == now.year) {
-      text = DateFormat('d MMMM').format(date);
     } else {
-      text = DateFormat('d MMMM yyyy').format(date);
+      text = DateFormatter.formatDisplayDate(date);
     }
 
     return Center(

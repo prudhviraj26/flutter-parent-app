@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../models/models.dart';
+import '../utils/date_formatter.dart';
 import '../constants/colors.dart';
 
 class PaymentReceiptScreen extends StatelessWidget {
@@ -84,7 +85,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                   // Receipt rows details
                   _buildReceiptRow('amountPaid'.tr(), '₹${payment.amount.toInt().toString()}', isBold: true),
                   const SizedBox(height: 14),
-                  _buildReceiptRow('transactionDate'.tr(), payment.date),
+                  _buildReceiptRow('transactionDate'.tr(), DateFormatter.formatDisplayDate(payment.date)),
                   const SizedBox(height: 14),
                   _buildReceiptRow('referenceNo'.tr(), payment.reference),
                   const SizedBox(height: 14),

@@ -6,6 +6,10 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:provider/provider.dart';
+import '../models/models.dart';
+import '../screens/chat_screen.dart';
+import '../screens/class_update_screen.dart';
+import '../screens/notice_screen.dart';
 import '../state/app_state.dart';
 import 'api_service.dart';
 import 'device_info_service.dart';
@@ -125,12 +129,16 @@ class NotificationNavigationService {
     }
   }
 
+  static bool _initialNotificationHandled = false;
+
   /// Check if the app was launched by tapping a push notification from terminated state
   static Future<void> checkInitialNotification() async {
+    if (_initialNotificationHandled) return;
     try {
       final initialMessage =
           await FirebaseMessaging.instance.getInitialMessage();
       if (initialMessage != null) {
+        _initialNotificationHandled = true;
         debugPrint('[FCM Terminated] App launched from notification');
         // Small delay to ensure widget tree and Navigator are ready
         Future.delayed(const Duration(milliseconds: 600), () {
@@ -318,7 +326,31 @@ class NotificationNavigationService {
     }
   }
 
-  /// Deep-Link Routing with Child-Context Auto-Switching
+  /// Resolves the specific module notification type from `data['broadcastType']`
+  /// when `data['type']` is generic (`notice`, `broadcast`, or empty).
+  static String _resolveEffectiveType(Map<String, dynamic> data) {
+    final rawType = data['type']?.toString().toLowerCase().trim() ?? '';
+    final broadcastType =
+        data['broadcastType']?.toString().toLowerCase().trim() ?? '';
+    if ((rawType.isEmpty || rawType == 'notice' || rawType == 'broadcast') &&
+        broadcastType.isNotEmpty) {
+      return broadcastType;
+    }
+    return rawType;
+  }
+
+  static T? _firstWhereOrNull<T>(Iterable<T> items, bool Function(T) test) {
+    for (final item in items) {
+      if (test(item)) return item;
+    }
+    return null;
+  }
+
+  static void _resetToHome(NavigatorState nav) {
+    nav.popUntil((route) => route.settings.name == '/home' || route.isFirst);
+  }
+
+  /// Deep-Link Routing with Child-Context Auto-Switching and List -> Detail stack
   static Future<void> handleNotificationPayload(
       Map<String, dynamic> data) async {
     debugPrint('[NotificationNavigation] Handling payload: $data');
@@ -326,20 +358,25 @@ class NotificationNavigationService {
     // Always sync state so data is fresh when navigating
     _syncAppStateOnNotification(data);
 
-    final type = data['type']?.toString().toLowerCase();
+    final effectiveType = _resolveEffectiveType(data);
     final studentId = data['studentId']?.toString();
+    final broadcastId = data['broadcastId']?.toString();
+    final teacherId = data['teacherId']?.toString();
+    final threadId = data['threadId']?.toString();
+
+    final context = navigatorKey.currentContext;
+    AppState? appState;
+    if (context != null) {
+      appState = Provider.of<AppState>(context, listen: false);
+    }
 
     // 1. Child-Aware Auto-Switch:
     // If notification is bound to a specific student, auto-switch active child
-    if (studentId != null && studentId.isNotEmpty) {
-      final context = navigatorKey.currentContext;
-      if (context != null) {
-        try {
-          final appState = Provider.of<AppState>(context, listen: false);
-          await appState.switchToChildById(studentId);
-        } catch (e) {
-          debugPrint('[NotificationNavigation] Sibling switch note: $e');
-        }
+    if (appState != null && studentId != null && studentId.isNotEmpty) {
+      try {
+        await appState.switchToChildById(studentId);
+      } catch (e) {
+        debugPrint('[NotificationNavigation] Sibling switch note: $e');
       }
     }
 
@@ -349,30 +386,147 @@ class NotificationNavigationService {
       return;
     }
 
-    // 2. Screen Routing
-    switch (type) {
+    // 2. Skip pushing duplicate chat screen if user is already viewing this thread
+    if (effectiveType == 'chat' || effectiveType == 'parent_chat') {
+      final matchesActive = (teacherId != null &&
+              teacherId.isNotEmpty &&
+              activeTeacherId == teacherId) ||
+          (threadId != null &&
+              threadId.isNotEmpty &&
+              activeChatThreadId == threadId);
+      if (matchesActive) {
+        return;
+      }
+    }
+
+    // 3. Reset transient sub-routes (e.g. Health Records) back to /home
+    _resetToHome(nav);
+
+    // 4. Route to List -> Detail (falling back to List if item not found)
+    switch (effectiveType) {
       case 'chat':
+      case 'parent_chat':
         nav.pushNamed('/talk-to-teacher');
+        if (appState != null &&
+            ((teacherId != null && teacherId.isNotEmpty) ||
+                (threadId != null && threadId.isNotEmpty))) {
+          Teacher? targetTeacher = _firstWhereOrNull(
+            appState.teachers,
+            (t) =>
+                (teacherId != null && teacherId.isNotEmpty && t.id == teacherId) ||
+                (threadId != null &&
+                    threadId.isNotEmpty &&
+                    (t.threadId == threadId || t.id == threadId)),
+          );
+          if (targetTeacher == null) {
+            await appState.fetchChatForActiveChild();
+            targetTeacher = _firstWhereOrNull(
+              appState.teachers,
+              (t) =>
+                  (teacherId != null && teacherId.isNotEmpty && t.id == teacherId) ||
+                  (threadId != null &&
+                      threadId.isNotEmpty &&
+                      (t.threadId == threadId || t.id == threadId)),
+            );
+          }
+          if (targetTeacher != null && nav.mounted) {
+            nav.push(
+              MaterialPageRoute(
+                builder: (_) => TeacherChatScreen(teacher: targetTeacher!),
+              ),
+            );
+          }
+        }
         break;
-      case 'attendance':
-        nav.pushNamed('/attendance');
+      case 'homework':
+      case 'classwork':
+      case 'class_update':
+        final String? filterArg = effectiveType == 'homework'
+            ? 'Homework'
+            : (effectiveType == 'classwork' ? 'Classwork' : null);
+        nav.pushNamed('/class-update', arguments: filterArg);
+        if (appState != null && broadcastId != null && broadcastId.isNotEmpty) {
+          ClassUpdate? targetUpdate = _firstWhereOrNull(
+            appState.classUpdates,
+            (u) => u.id == broadcastId,
+          );
+          if (targetUpdate == null && appState.currentChild.id.isNotEmpty) {
+            await appState.fetchClassUpdates(
+              appState.currentChild.id,
+              forceFull: true,
+            );
+            targetUpdate = _firstWhereOrNull(
+              appState.classUpdates,
+              (u) => u.id == broadcastId,
+            );
+          }
+          if (targetUpdate != null && nav.mounted) {
+            appState.markClassUpdateAsRead(targetUpdate.id);
+            nav.push(
+              MaterialPageRoute(
+                builder: (_) => ClassUpdateDetailScreen(update: targetUpdate!),
+              ),
+            );
+          }
+        }
         break;
       case 'notice':
       case 'broadcast':
       case 'school_notice':
       case 'class_notice':
-        nav.pushNamed('/school-notice');
+        final String? noticeArg = effectiveType == 'class_notice'
+            ? 'Class'
+            : (effectiveType == 'school_notice' ? 'School' : null);
+        nav.pushNamed('/school-notice', arguments: noticeArg);
+        if (appState != null && broadcastId != null && broadcastId.isNotEmpty) {
+          Notice? targetNotice = _firstWhereOrNull(
+            appState.notices,
+            (n) => n.id == broadcastId,
+          );
+          if (targetNotice == null && appState.currentChild.id.isNotEmpty) {
+            await appState.fetchNotices(
+              appState.currentChild.id,
+              forceFull: true,
+            );
+            targetNotice = _firstWhereOrNull(
+              appState.notices,
+              (n) => n.id == broadcastId,
+            );
+          }
+          if (targetNotice != null && nav.mounted) {
+            appState.markNoticeAsRead(targetNotice.id);
+            nav.push(
+              MaterialPageRoute(
+                builder: (_) => NoticeDetailScreen(notice: targetNotice!),
+              ),
+            );
+          }
+        }
+        break;
+      case 'attendance':
+        nav.pushNamed('/attendance');
         break;
       case 'fees':
       case 'fee_due':
         nav.pushNamed('/fees');
         break;
       case 'event':
+      case 'events':
+        nav.pushNamed('/events');
+        break;
       case 'gallery':
         nav.pushNamed('/gallery');
         break;
+      case 'holiday':
+      case 'holidays':
+        nav.pushNamed('/holidays');
+        break;
+      case 'exam':
+      case 'exam_results':
+        nav.pushNamed('/exam-results');
+        break;
       default:
-        nav.pushNamed('/home');
+        // _resetToHome already returned cleanly to /home
         break;
     }
   }

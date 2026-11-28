@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../utils/date_formatter.dart';
 
 class Child {
   final String id;
@@ -715,7 +716,7 @@ class Event {
     if (formattedDate.isEmpty && start.isNotEmpty) {
       try {
         final dt = DateTime.parse(start);
-        formattedDate = DateFormat('EEEE, d MMMM yyyy').format(dt);
+        formattedDate = DateFormatter.formatWithWeekday(dt);
       } catch (_) {
         formattedDate = start;
       }

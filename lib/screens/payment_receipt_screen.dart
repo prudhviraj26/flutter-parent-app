@@ -92,35 +92,6 @@ class PaymentReceiptScreen extends StatelessWidget {
                   _buildReceiptRow('paymentMethod'.tr(), payment.method),
                   const SizedBox(height: 14),
                   _buildReceiptRow('status'.tr(), 'success'.tr(), customColor: const Color(0xFF2E7D32)),
-
-                  const SizedBox(height: 32),
-                  const Divider(color: AppColors.border, height: 1),
-                  const SizedBox(height: 24),
-
-                  // Download button representation
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('receiptDownloaded'.tr()),
-                          backgroundColor: AppColors.primaryTeal,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
-                    icon: const Icon(LucideIcons.download, color: Colors.white, size: 18),
-                    label: Text(
-                      'downloadReceipt'.tr(),
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryTeal,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),

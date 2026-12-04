@@ -2008,27 +2008,4 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
   }
-
-  // Pay School Fees
-  void payFees(double amount, String method) {
-    final feeObj = _feesDb[currentChild.id];
-    if (feeObj != null && feeObj.status == 'Due') {
-      final now = DateTime.now();
-      final dateStr = "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
-      
-      feeObj.status = 'Paid';
-      feeObj.amount = 0;
-      
-      final historyItem = FeeHistory(
-        id: "REF-${now.millisecondsSinceEpoch}",
-        amount: amount,
-        date: dateStr,
-        reference: "REF-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}-${now.millisecond}",
-        method: method,
-      );
-      
-      feeObj.history.insert(0, historyItem);
-      notifyListeners();
-    }
-  }
 }

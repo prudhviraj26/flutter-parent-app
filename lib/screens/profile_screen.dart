@@ -177,7 +177,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       {'icon': LucideIcons.messageSquare, 'title': 'feedback'.tr(), 'route': '/profile/feedback'},
       {'icon': LucideIcons.info, 'title': 'aboutUs'.tr(), 'route': '/profile/about'},
       {'icon': LucideIcons.circleHelp, 'title': 'help'.tr(), 'route': '/profile/help'},
-      {'icon': LucideIcons.shieldAlert, 'title': 'privacySettings'.tr(), 'route': '/profile/privacy'},
     ];
 
     return SafeBackScope(
@@ -1244,58 +1243,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                   : Text('submitFeedback'.tr(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-// Informational details container for About Us, Help, and Privacy Settings
-class MockDetailScreen extends StatelessWidget {
-  final String title;
-  final String bodyKey;
-
-  const MockDetailScreen({super.key, required this.title, required this.bodyKey});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Text(
-          title,
-          style: const TextStyle(color: AppColors.textMain, fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black12,
-                blurRadius: 4,
-                offset: Offset(0, 2),
-              )
-            ],
-          ),
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            bodyKey.tr(),
-            style: const TextStyle(
-              color: AppColors.textMain,
-              fontSize: 14,
-              height: 1.6,
-            ),
-          ),
         ),
       ),
     );

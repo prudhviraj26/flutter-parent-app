@@ -12,8 +12,6 @@ import 'screens/notice_screen.dart';
 import 'screens/class_update_screen.dart';
 import 'screens/chat_screen.dart';
 import 'screens/fees_screen.dart';
-import 'screens/payment_method_screen.dart';
-import 'screens/payment_status_screen.dart';
 import 'screens/payment_receipt_screen.dart';
 import 'screens/attendance_screen.dart';
 import 'screens/profile_screen.dart';
@@ -60,8 +58,6 @@ class ParentApp extends StatelessWidget {
             '/class-update': (context) => const ClassUpdateScreen(),
             '/talk-to-teacher': (context) => const TalkToTeacherScreen(),
             '/fees': (context) => const FeesScreen(),
-            '/fees/payment-method': (context) => const PaymentMethodScreen(),
-            '/fees/payment-status': (context) => const PaymentStatusScreen(),
             '/fees/receipt': (context) => const PaymentReceiptScreen(),
             '/attendance': (context) => const AttendanceScreen(),
             '/profile': (context) => const ProfileScreen(),
@@ -71,7 +67,6 @@ class ParentApp extends StatelessWidget {
             '/profile/feedback': (context) => const FeedbackScreen(),
             '/profile/about': (context) => const AboutUsScreen(),
             '/profile/help': (context) => const HelpScreen(),
-            '/profile/privacy': (context) => MockDetailScreen(title: 'privacySettings'.tr(), bodyKey: 'privacyBody'),
             
             // Secondary screens
             '/events': (context) => const EventsScreen(),

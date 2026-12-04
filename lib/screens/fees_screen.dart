@@ -111,27 +111,36 @@ class FeesScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 20),
 
-                  // Proceed to Payment button
+                  // Read-only school office payment notice
                   if (isDue)
-                    ElevatedButton(
-                      onPressed: () {
-                        Navigator.pushNamed(context, '/fees/payment-method');
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.secondaryOrange,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondaryOrange.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: AppColors.secondaryOrange.withValues(alpha: 0.35),
                         ),
-                        elevation: 4,
                       ),
-                      child: Text(
-                        'proceedToPayment'.tr(),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            LucideIcons.info,
+                            color: AppColors.secondaryOrange,
+                            size: 20,
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Please pay pending fees at the school administration office.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.textMain,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   const SizedBox(height: 24),

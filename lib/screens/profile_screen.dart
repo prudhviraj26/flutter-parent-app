@@ -17,7 +17,7 @@ import '../state/app_state.dart';
 import '../constants/colors.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/safe_back_scope.dart';
-import '../widgets/veyho_logo.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -1425,7 +1425,11 @@ class AboutUsScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
               child: Column(
                 children: [
-                  const VeyhoLogo(fontSize: 38),
+                  SvgPicture.asset(
+                    'assets/images/veyho.svg',
+                    width: 160,
+                    fit: BoxFit.contain,
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     'aboutUs_parent_title'.tr(),

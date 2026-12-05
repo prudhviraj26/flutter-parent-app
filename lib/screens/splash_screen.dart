@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import '../state/app_state.dart';
-import '../widgets/veyho_logo.dart';
 import '../constants/colors.dart';
 import '../widgets/clickwrap_dialog.dart';
 import '../services/device_info_service.dart';
@@ -152,13 +152,17 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              VeyhoLogo(fontSize: screenWidth * 0.13),
+                              SvgPicture.asset(
+                                'assets/images/veyho.svg',
+                                width: screenWidth * 0.52,
+                                fit: BoxFit.contain,
+                              ),
                               const SizedBox(height: 14),
-                              Text(
+                              const Text(
                                 'TECHNOLOGIES',
                                 style: TextStyle(
-                                  fontSize: 10,
-                                  color: Colors.grey[400],
+                                  fontSize: 11,
+                                  color: Color(0xFF4B5563),
                                   fontWeight: FontWeight.bold,
                                   letterSpacing: 3.8,
                                 ),
@@ -195,8 +199,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                             const Text(
                               'PARENT PORTAL',
                               style: TextStyle(
-                                fontSize: 9,
-                                color: Colors.grey,
+                                fontSize: 10,
+                                color: Color(0xFF4B5563),
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 2.5,
                               ),

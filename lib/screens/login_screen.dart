@@ -5,7 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../state/app_state.dart';
 import '../constants/colors.dart';
-import '../widgets/veyho_logo.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../widgets/clickwrap_dialog.dart';
 import '../services/device_info_service.dart';
 import '../services/notification_navigation_service.dart';
@@ -209,8 +209,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(
-                    child: VeyhoLogo(fontSize: 26),
+                  Center(
+                    child: SvgPicture.asset(
+                      'assets/images/veyho.svg',
+                      width: 120,
+                      fit: BoxFit.contain,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -345,7 +349,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                           title: const Row(
                             children: [
-                              Icon(LucideIcons.circleHelp, color: AppColors.primaryTeal),
+                              Icon(Icons.lock_reset, color: AppColors.primaryTeal),
                               SizedBox(width: 8),
                               Text(
                                 'Forgot Password',

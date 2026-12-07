@@ -153,19 +153,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               SvgPicture.asset(
-                                'assets/images/veyho.svg',
-                                width: screenWidth * 0.52,
+                                'assets/images/veyho_campus.svg',
+                                width: screenWidth * 0.58,
                                 fit: BoxFit.contain,
-                              ),
-                              const SizedBox(height: 14),
-                              const Text(
-                                'TECHNOLOGIES',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF4B5563),
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 3.8,
-                                ),
                               ),
                             ],
                           ),
@@ -200,9 +190,18 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                               'PARENT PORTAL',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: Color(0xFF4B5563),
+                                color: Color(0xFF1F2937),
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 2.5,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Powered by Veyho Technologies',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF1F2937),
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ],

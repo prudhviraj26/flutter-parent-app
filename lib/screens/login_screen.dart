@@ -211,8 +211,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   Center(
                     child: SvgPicture.asset(
-                      'assets/images/veyho.svg',
-                      width: 120,
+                      'assets/images/veyho_campus.svg',
+                      width: 150,
                       fit: BoxFit.contain,
                     ),
                   ),
@@ -222,8 +222,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textMuted,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMain,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -411,8 +411,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 11,
-                      color: AppColors.textMuted,
-                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMain,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],

@@ -398,6 +398,33 @@ class _MandatoryChangePasswordScreenState extends State<MandatoryChangePasswordS
                                 ),
                               ),
                       ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: _isLoading
+                            ? null
+                            : () async {
+                                final appState = Provider.of<AppState>(
+                                  context,
+                                  listen: false,
+                                );
+                                final navigator = Navigator.of(context);
+                                await appState.logout();
+                                if (mounted) {
+                                  navigator.pushNamedAndRemoveUntil(
+                                    '/login',
+                                    (route) => false,
+                                  );
+                                }
+                              },
+                        child: const Text(
+                          'Back to Login',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryTeal,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),

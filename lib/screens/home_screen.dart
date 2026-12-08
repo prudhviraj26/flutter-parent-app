@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../state/app_state.dart';
+import '../services/notification_navigation_service.dart';
 import '../constants/colors.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/child_switcher.dart';
@@ -45,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (appState.loggedIn) {
         debugPrint('[AppLifecycle] Resumed from background -> auto-syncing live parent data');
         appState.syncLiveData();
+        NotificationNavigationService.syncTokenIfNeeded();
       }
     }
   }

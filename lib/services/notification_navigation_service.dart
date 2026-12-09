@@ -141,8 +141,8 @@ class NotificationNavigationService {
       if (initialMessage != null) {
         _initialNotificationHandled = true;
         debugPrint('[FCM Terminated] App launched from notification');
-        // Small delay to ensure widget tree and Navigator are ready
-        Future.delayed(const Duration(milliseconds: 600), () {
+        // Dispatch on the next frame once widget tree and Navigator are ready
+        WidgetsBinding.instance.addPostFrameCallback((_) {
           handleNotificationPayload(initialMessage.data);
         });
       }

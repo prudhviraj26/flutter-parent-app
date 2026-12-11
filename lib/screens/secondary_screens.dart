@@ -213,7 +213,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                       height: 36,
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppColors.secondaryOrange,
+                        color: AppColors.primaryTeal,
                       ),
                       alignment: Alignment.center,
                       child: childAvatarBytes != null
@@ -1498,7 +1498,7 @@ class _EventsScreenState extends State<EventsScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _loadEvents,
-        color: AppColors.secondaryOrange,
+        color: AppColors.primaryTeal,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -1528,7 +1528,7 @@ class _EventsScreenState extends State<EventsScreen> {
                       height: 38,
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppColors.secondaryOrange,
+                        color: AppColors.primaryTeal,
                       ),
                       alignment: Alignment.center,
                       child: childAvatarBytes != null

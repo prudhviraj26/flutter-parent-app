@@ -67,9 +67,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final dt = DateTime.tryParse(e.startDate) ?? DateTime.tryParse(e.date);
       return dt != null && !dt.isBefore(today);
     }).length;
-    final upcomingHolidaysCount = appState.holidays.where((h) {
-      return !h.fullDate.isBefore(today);
-    }).length;
 
     // School name dynamic
     final String schoolName = appState.currentSchoolName;
@@ -447,14 +444,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       Expanded(
                         child: _buildDashboardTile(
                           onTap: () {
-                            Navigator.pushNamed(context, '/holidays');
+                            Navigator.pushNamed(context, '/fees');
                           },
                           color: AppColors.secondaryOrange,
-                          icon: LucideIcons.calendarDays,
-                          title: 'holidays'.tr(),
-                          subtitle: upcomingHolidaysCount > 0
-                              ? '$upcomingHolidaysCount ${'upcoming'.tr()}'
-                              : 'schoolCalendar'.tr(),
+                          icon: LucideIcons.indianRupee,
+                          title: 'fees'.tr(),
+                          subtitle: 'schoolFee'.tr(),
                         ),
                       ),
                       const SizedBox(width: 16),

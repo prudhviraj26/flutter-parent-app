@@ -25,11 +25,12 @@ class MyTeachersScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text('myTeachers'.tr(), style: const TextStyle(color: AppColors.textMain, fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
+        title: Text('myTeachers'.tr(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        backgroundColor: AppColors.secondaryOrange,
+        foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
+          icon: const Icon(LucideIcons.arrowLeft, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -44,12 +45,12 @@ class MyTeachersScreen extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 12),
             child: ListTile(
               leading: CircleAvatar(
-                backgroundColor: AppColors.primaryTeal.withValues(alpha: 0.1),
+                backgroundColor: AppColors.secondaryOrange.withValues(alpha: 0.12),
                 child: Text(
                   item.name.trim().isNotEmpty
                       ? item.name.trim().split(' ').last[0].toUpperCase()
                       : 'T',
-                  style: const TextStyle(color: AppColors.primaryTeal, fontWeight: FontWeight.bold),
+                  style: const TextStyle(color: AppColors.secondaryOrange, fontWeight: FontWeight.bold),
                 ),
               ),
               title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textMain)),
@@ -57,7 +58,7 @@ class MyTeachersScreen extends StatelessWidget {
               trailing: item.isClassTeacher
                   ? Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(color: const Color(0xFF1F4E78), borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(color: AppColors.secondaryOrange, borderRadius: BorderRadius.circular(12)),
                       child: Text('classTeacher'.tr(), style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
                     )
                   : null,
@@ -169,15 +170,16 @@ class _GalleryScreenState extends State<GalleryScreen> {
         title: Text(
           'gallery'.tr(),
           style: const TextStyle(
-            color: AppColors.textMain,
+            color: Colors.white,
             fontWeight: FontWeight.w800,
             fontSize: 18,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.secondaryOrange,
+        foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
+          icon: const Icon(LucideIcons.arrowLeft, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
         bottom: PreferredSize(
@@ -187,7 +189,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _loadGallery,
-        color: AppColors.primaryTeal,
+        color: AppColors.secondaryOrange,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
@@ -211,7 +213,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                       height: 36,
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppColors.primaryTeal,
+                        color: AppColors.secondaryOrange,
                       ),
                       alignment: Alignment.center,
                       child: childAvatarBytes != null
@@ -297,15 +299,15 @@ class _GalleryScreenState extends State<GalleryScreen> {
                         duration: const Duration(milliseconds: 160),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFF1565D8) : Colors.white,
+                          color: isSelected ? AppColors.secondaryOrange : Colors.white,
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: isSelected ? const Color(0xFF1565D8) : const Color(0xFFD0D5DD),
+                            color: isSelected ? AppColors.secondaryOrange : const Color(0xFFD0D5DD),
                           ),
                           boxShadow: isSelected
-                              ? const [
+                              ? [
                                   BoxShadow(
-                                    color: Color(0x331565D8),
+                                    color: AppColors.secondaryOrange.withValues(alpha: 0.2),
                                     blurRadius: 4,
                                     offset: Offset(0, 2),
                                   )
@@ -588,11 +590,11 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700,
-                                            color: Color(0xFF1565D8),
+                                            color: AppColors.secondaryOrange,
                                           ),
                                         ),
                                         SizedBox(width: 4),
-                                        Icon(LucideIcons.arrowRight, size: 14, color: Color(0xFF1565D8)),
+                                        Icon(LucideIcons.arrowRight, size: 14, color: AppColors.secondaryOrange),
                                       ],
                                     ),
                                   ],
@@ -634,13 +636,17 @@ class AlbumDetailScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
+        backgroundColor: AppColors.secondaryOrange,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               effectiveAlbum.title,
               style: const TextStyle(
-                color: AppColors.textMain,
+                color: Colors.white,
                 fontWeight: FontWeight.w800,
                 fontSize: 16,
               ),
@@ -649,18 +655,16 @@ class AlbumDetailScreen extends StatelessWidget {
             ),
             Text(
               '${effectiveAlbum.photos.length} items',
-              style: const TextStyle(
-                color: Color(0xFF64748B),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.9),
                 fontSize: 11.5,
                 fontWeight: FontWeight.normal,
               ),
             ),
           ],
         ),
-        backgroundColor: Colors.white,
-        elevation: 0,
         leading: IconButton(
-          icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
+          icon: const Icon(LucideIcons.arrowLeft, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
         bottom: PreferredSize(
@@ -1459,12 +1463,13 @@ class _EventsScreenState extends State<EventsScreen> {
         appBar: AppBar(
           title: Text(
             'events'.tr(),
-            style: const TextStyle(color: AppColors.textMain, fontWeight: FontWeight.bold),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.primaryTeal,
+          foregroundColor: Colors.white,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
+            icon: const Icon(LucideIcons.arrowLeft, color: Colors.white),
             onPressed: () {
               if (Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
@@ -1493,7 +1498,7 @@ class _EventsScreenState extends State<EventsScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _loadEvents,
-        color: AppColors.primaryTeal,
+        color: AppColors.secondaryOrange,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -1523,7 +1528,7 @@ class _EventsScreenState extends State<EventsScreen> {
                       height: 38,
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppColors.primaryTeal,
+                        color: AppColors.secondaryOrange,
                       ),
                       alignment: Alignment.center,
                       child: childAvatarBytes != null
@@ -1852,12 +1857,13 @@ class EventDetailScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(
           'eventDetails'.tr(),
-          style: const TextStyle(color: AppColors.textMain, fontWeight: FontWeight.bold),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.primaryTeal,
+        foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
+          icon: const Icon(LucideIcons.arrowLeft, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
         bottom: PreferredSize(
@@ -2256,10 +2262,8 @@ class _HelpScreenState extends State<HelpScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text('help'.tr(), style: const TextStyle(color: AppColors.textMain, fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        elevation: 0,
         leading: IconButton(
-          icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
+          icon: const Icon(LucideIcons.arrowLeft, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
         bottom: PreferredSize(
@@ -2368,7 +2372,7 @@ class _HelpScreenState extends State<HelpScreen> {
                                   style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13,
-                                    color: AppColors.primaryTeal,
+                                    color: AppColors.secondaryOrange,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -2398,13 +2402,13 @@ class _HelpScreenState extends State<HelpScreen> {
                         onPressed: () => setState(() => _showAll = !_showAll),
                         icon: Icon(
                           _showAll ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                          color: AppColors.primaryTeal,
+                          color: AppColors.secondaryOrange,
                           size: 18,
                         ),
                         label: Text(
                           _showAll ? 'showFewerFaqs'.tr() : 'showMoreFaqs'.tr(),
                           style: const TextStyle(
-                            color: AppColors.primaryTeal,
+                            color: AppColors.secondaryOrange,
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
                           ),

@@ -483,7 +483,7 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [AppColors.primaryTeal, Color(0xFF00695C)],
+                colors: [AppColors.secondaryOrange, Color(0xFFE67E00)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -810,7 +810,7 @@ class ClassUpdateDetailScreen extends StatelessWidget {
             Container(
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [AppColors.primaryTeal, Color(0xFF00695C)],
+                  colors: [AppColors.secondaryOrange, Color(0xFFE67E00)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),

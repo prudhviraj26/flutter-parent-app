@@ -389,5 +389,16 @@
   "noBooksIssued": "No library books issued yet",
   "noBooksMatching": "No books match your search",
   "show": "Show",
-  "hide": "Hide"
+  "hide": "Hide",
+  "totalFee": "Total Fee",
+  "paid": "Paid",
+  "balanceDue": "Balance Due",
+  "installments": "Installments",
+  "paymentHistory": "Payment History",
+  "downloadReceipt": "Download Receipt",
+  "openReceipt": "Open Receipt",
+  "netPayable": "Net",
+  "remaining": "Remaining",
+  "noInstallments": "No fee installments found",
+  "noPayments": "No payment records yet"
 }

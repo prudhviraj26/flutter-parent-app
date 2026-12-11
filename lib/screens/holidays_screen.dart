@@ -267,11 +267,12 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.primaryTeal,
+          foregroundColor: Colors.white,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
           leading: IconButton(
-            icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain, size: 20),
+            icon: const Icon(LucideIcons.arrowLeft, color: Colors.white, size: 20),
             onPressed: () {
               if (Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
@@ -283,7 +284,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
         title: Text(
           'holidays'.tr(),
           style: const TextStyle(
-            color: AppColors.textMain,
+            color: Colors.white,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),

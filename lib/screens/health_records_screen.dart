@@ -53,10 +53,11 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.primaryTeal,
+          foregroundColor: Colors.white,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
+            icon: const Icon(LucideIcons.arrowLeft, color: Colors.white),
             onPressed: () {
               if (Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
@@ -68,7 +69,7 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
         title: Text(
           'healthRecords'.tr(),
           style: const TextStyle(
-            color: AppColors.textMain,
+            color: Colors.white,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),

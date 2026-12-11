@@ -106,7 +106,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       color: bgColor,
       borderRadius: BorderRadius.circular(radius),
       border: isToday
-          ? Border.all(color: AppColors.primaryTeal, width: 2)
+          ? Border.all(color: AppColors.secondaryOrange, width: 2)
           : Border.all(color: borderColor, width: 1),
     );
   }
@@ -379,7 +379,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 child: ElevatedButton(
                   onPressed: () => Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryTeal,
+                    backgroundColor: AppColors.secondaryOrange,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -421,12 +421,13 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         appBar: AppBar(
           title: Text(
             'attendance'.tr(),
-            style: const TextStyle(color: AppColors.textMain, fontWeight: FontWeight.bold),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.secondaryOrange,
+          foregroundColor: Colors.white,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
+            icon: const Icon(LucideIcons.arrowLeft, color: Colors.white),
             onPressed: () {
               if (Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
@@ -448,7 +449,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _loadAttendance,
-        color: AppColors.primaryTeal,
+        color: AppColors.secondaryOrange,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
@@ -477,7 +478,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       height: 44,
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppColors.primaryTeal,
+                        color: AppColors.secondaryOrange,
                       ),
                       alignment: Alignment.center,
                       child: childAvatarBytes != null
@@ -559,7 +560,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(LucideIcons.calendar, size: 16, color: AppColors.primaryTeal),
+                        const Icon(LucideIcons.calendar, size: 16, color: AppColors.secondaryOrange),
                         const SizedBox(width: 8),
                         Text(
                           DateFormat('MMMM yyyy').format(DateTime(_selectedYear, _selectedMonth)),
@@ -662,7 +663,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 40),
                         child: Center(
-                          child: CircularProgressIndicator(color: AppColors.primaryTeal),
+                          child: CircularProgressIndicator(color: AppColors.secondaryOrange),
                         ),
                       )
                     else
@@ -787,12 +788,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: AppColors.primaryTeal.withValues(alpha: 0.12),
+                        color: AppColors.secondaryOrange.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         LucideIcons.clipboardCheck,
-                        color: AppColors.primaryTeal,
+                        color: AppColors.secondaryOrange,
                         size: 22,
                       ),
                     ),

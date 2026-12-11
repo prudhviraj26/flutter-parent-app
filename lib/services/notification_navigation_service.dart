@@ -575,6 +575,10 @@ class NotificationNavigationService {
       case 'exam_results':
         nav.pushNamed('/exam-results');
         break;
+      case 'library':
+        nav.pushNamed('/all-sections');
+        nav.pushNamed('/library');
+        break;
       default:
         // _resetToHome already returned cleanly to /home
         break;

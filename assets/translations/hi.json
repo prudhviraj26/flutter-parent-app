@@ -389,5 +389,16 @@
   "noBooksIssued": "अभी तक कोई पुस्तकालय पुस्तक जारी नहीं हुई है",
   "noBooksMatching": "आपकी खोज से कोई पुस्तक मेल नहीं खाती",
   "show": "दिखाएँ",
-  "hide": "छिपाएँ"
+  "hide": "छिपाएँ",
+  "totalFee": "कुल शुल्क",
+  "paid": "भुगतान",
+  "balanceDue": "शेष राशि",
+  "installments": "किश्तें",
+  "paymentHistory": "भुगतान इतिहास",
+  "downloadReceipt": "रसीद डाउनलोड करें",
+  "openReceipt": "रसीद खोलें",
+  "netPayable": "देय",
+  "remaining": "शेष",
+  "noInstallments": "कोई शुल्क किश्त नहीं मिली",
+  "noPayments": "अभी तक कोई भुगतान रिकॉर्ड नहीं है"
 }

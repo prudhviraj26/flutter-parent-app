@@ -389,5 +389,16 @@
   "noBooksIssued": "अद्याप कोणतेही ग्रंथालय पुस्तक दिलेले नाही",
   "noBooksMatching": "तुमच्या शोधाशी कोणतेही पुस्तक जुळत नाही",
   "show": "दाखवा",
-  "hide": "लपवा"
+  "hide": "लपवा",
+  "totalFee": "एकूण शुल्क",
+  "paid": "भरलेले",
+  "balanceDue": "बाकी रक्कम",
+  "installments": "हप्ते",
+  "paymentHistory": "पेमेंट इतिहास",
+  "downloadReceipt": "पावती डाउनलोड करा",
+  "openReceipt": "पावती उघडा",
+  "netPayable": "देय",
+  "remaining": "शिल्लक",
+  "noInstallments": "कोणतेही शुल्क हप्ते आढळले नाहीत",
+  "noPayments": "अद्याप कोणतेही पेमेंट रेकॉर्ड नाही"
 }

@@ -376,5 +376,18 @@
   "primaryUrgentContact": "आपत्कालीन परिस्थितीत प्राथमिक संपर्क व्यक्ती.",
   "routineDoctorReference": "नियमित संदर्भासाठी डॉक्टर किंवा क्लिनिकचा तपशील.",
   "hello": "नमस्कार",
-  "schoolCalendar": "शालेय दिनदर्शिका"
+  "schoolCalendar": "शालेय दिनदर्शिका",
+  "searchBooks": "पुस्तके शोधा...",
+  "currentlyIssued": "सध्या दिलेली पुस्तके",
+  "returnedHistory": "परत केलेली पुस्तके",
+  "issuedOn": "दिले",
+  "dueOn": "अंतिम तारीख",
+  "returnedOn": "परत",
+  "statusIssued": "दिलेले",
+  "statusOverdue": "मुदत संपली",
+  "statusReturned": "परत केले",
+  "noBooksIssued": "अद्याप कोणतेही ग्रंथालय पुस्तक दिलेले नाही",
+  "noBooksMatching": "तुमच्या शोधाशी कोणतेही पुस्तक जुळत नाही",
+  "show": "दाखवा",
+  "hide": "लपवा"
 }

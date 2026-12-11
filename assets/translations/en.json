@@ -376,5 +376,18 @@
   "primaryUrgentContact": "Primary contact in case of an urgent medical situation.",
   "routineDoctorReference": "Physician or clinic details for routine reference.",
   "hello": "Hello",
-  "schoolCalendar": "School Calendar"
+  "schoolCalendar": "School Calendar",
+  "searchBooks": "Search books...",
+  "currentlyIssued": "Currently Issued",
+  "returnedHistory": "Returned History",
+  "issuedOn": "Issued",
+  "dueOn": "Due",
+  "returnedOn": "Returned",
+  "statusIssued": "Issued",
+  "statusOverdue": "Overdue",
+  "statusReturned": "Returned",
+  "noBooksIssued": "No library books issued yet",
+  "noBooksMatching": "No books match your search",
+  "show": "Show",
+  "hide": "Hide"
 }

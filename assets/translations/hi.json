@@ -376,5 +376,18 @@
   "primaryUrgentContact": "आपातकालीन स्थिति में प्राथमिक संपर्क व्यक्ति।",
   "routineDoctorReference": "नियमित संदर्भ हेतु चिकित्सक या क्लिनिक विवरण।",
   "hello": "नमस्ते",
-  "schoolCalendar": "स्कूल कैलेंडर"
+  "schoolCalendar": "स्कूल कैलेंडर",
+  "searchBooks": "पुस्तकें खोजें...",
+  "currentlyIssued": "वर्तमान में जारी",
+  "returnedHistory": "लौटाई गई पुस्तकें",
+  "issuedOn": "जारी",
+  "dueOn": "अंतिम तिथि",
+  "returnedOn": "वापस",
+  "statusIssued": "जारी",
+  "statusOverdue": "अतिदेय",
+  "statusReturned": "लौटाई गई",
+  "noBooksIssued": "अभी तक कोई पुस्तकालय पुस्तक जारी नहीं हुई है",
+  "noBooksMatching": "आपकी खोज से कोई पुस्तक मेल नहीं खाती",
+  "show": "दिखाएँ",
+  "hide": "छिपाएँ"
 }

@@ -16,6 +16,7 @@ import 'screens/payment_receipt_screen.dart';
 import 'screens/attendance_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/secondary_screens.dart';
+import 'screens/library_screen.dart';
 
 class ParentApp extends StatelessWidget {
   const ParentApp({super.key});

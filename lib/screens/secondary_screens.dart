@@ -71,21 +71,7 @@ class MyTeachersScreen extends StatelessWidget {
 
 // 3. Health Records Screen is now fully implemented in lib/screens/health_records_screen.dart
 
-// 4. Library Screen
-class LibraryScreen extends StatelessWidget {
-  const LibraryScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ComingSoonScreen(
-      title: 'library'.tr(),
-      icon: LucideIcons.book,
-      featureName: 'Digital Library Portal',
-      description: 'The school library catalog is being digitized. You will soon be able to browse available books, track renewal due dates, and reserve reading materials directly from the app.',
-      badgeText: 'Coming Soon',
-    );
-  }
-}
+// 4. Library Screen is now implemented in lib/screens/library_screen.dart
 
 // 5. Bus Tracking Screen
 class BusTrackingScreen extends StatelessWidget {

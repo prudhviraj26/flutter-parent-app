@@ -542,7 +542,6 @@ class _FeesScreenState extends State<FeesScreen> {
 
   Widget _buildPaymentCard(Map<String, dynamic> payment) {
     final receiptId = (payment['receiptId'] ?? '').toString();
-    final isCached = receiptId.isNotEmpty && _cachedReceiptPaths.containsKey(receiptId);
     final isDownloading = _downloadingReceiptIds.contains(receiptId);
 
     return Container(
@@ -610,14 +609,14 @@ class _FeesScreenState extends State<FeesScreen> {
                             ),
                           )
                         else
-                          Icon(
-                            isCached ? LucideIcons.fileCheck : LucideIcons.download,
+                          const Icon(
+                            LucideIcons.download,
                             size: 13,
                             color: Colors.white,
                           ),
                         const SizedBox(width: 5),
                         Text(
-                          isCached ? 'openReceipt'.tr() : 'downloadReceipt'.tr(),
+                          'downloadReceipt'.tr(),
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,

@@ -86,6 +86,7 @@ class BusTrackingScreen extends StatelessWidget {
       featureName: 'Real-Time Bus Tracking',
       description: 'We are actively integrating real-time GPS hardware with school transport. Soon, you will be able to track your child\'s bus location, route stops, and arrival times live.',
       badgeText: 'In Development',
+      headerColor: AppColors.primaryTeal,
     );
   }
 }
@@ -992,6 +993,7 @@ class ExamResultsScreen extends StatelessWidget {
       featureName: 'Report Cards & Exam Results',
       description: 'Term examination mark sheets, progress evaluations, and official digital report cards will be published here as soon as they are finalized by teachers.',
       badgeText: 'Coming Soon',
+      headerColor: AppColors.primaryTeal,
     );
   }
 }
@@ -1008,6 +1010,7 @@ class ExamDetailsScreen extends StatelessWidget {
       featureName: 'Exam Schedules & Timetables',
       description: 'Upcoming unit tests, mid-term timetables, syllabus portions, and seating arrangements will be available here prior to examination dates.',
       badgeText: 'Coming Soon',
+      headerColor: AppColors.secondaryOrange,
     );
   }
 }

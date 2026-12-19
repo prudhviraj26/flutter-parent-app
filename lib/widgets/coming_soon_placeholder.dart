@@ -9,6 +9,7 @@ class ComingSoonScreen extends StatelessWidget {
   final String featureName;
   final String description;
   final String badgeText;
+  final Color? headerColor;
 
   const ComingSoonScreen({
     super.key,
@@ -17,30 +18,36 @@ class ComingSoonScreen extends StatelessWidget {
     required this.featureName,
     required this.description,
     this.badgeText = 'In Active Development',
+    this.headerColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final bool hasHeaderColor = headerColor != null;
+    final Color fgColor = hasHeaderColor ? Colors.white : AppColors.textMain;
+    final Color accentColor = headerColor ?? AppColors.primaryTeal;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
           title,
-          style: const TextStyle(
-            color: AppColors.textMain,
+          style: TextStyle(
+            color: fgColor,
             fontWeight: FontWeight.bold,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: headerColor ?? Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(LucideIcons.arrowLeft, color: AppColors.textMain),
+          icon: Icon(LucideIcons.arrowLeft, color: fgColor),
           onPressed: () => Navigator.pop(context),
         ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: AppColors.border, height: 1),
-        ),
+        bottom: hasHeaderColor
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Container(color: AppColors.border, height: 1),
+              ),
       ),
       body: SafeArea(
         top: false,
@@ -70,10 +77,10 @@ class ComingSoonScreen extends StatelessWidget {
                   width: 84,
                   height: 84,
                   decoration: BoxDecoration(
-                    color: AppColors.primaryTeal.withValues(alpha: 0.1),
+                    color: accentColor.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, size: 40, color: AppColors.primaryTeal),
+                  child: Icon(icon, size: 40, color: accentColor),
                 ),
                 const SizedBox(height: 20),
 
@@ -81,20 +88,20 @@ class ComingSoonScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE0F2FE),
+                    color: accentColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(LucideIcons.sparkles, size: 13, color: Color(0xFF0369A1)),
+                      Icon(LucideIcons.sparkles, size: 13, color: accentColor),
                       const SizedBox(width: 5),
                       Text(
                         badgeText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0369A1),
+                          color: accentColor,
                           letterSpacing: 0.3,
                         ),
                       ),
@@ -138,7 +145,7 @@ class ComingSoonScreen extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(LucideIcons.info, size: 16, color: AppColors.primaryTeal),
+                      Icon(LucideIcons.info, size: 16, color: accentColor),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -161,7 +168,7 @@ class ComingSoonScreen extends StatelessWidget {
                   child: ElevatedButton(
                     onPressed: () => Navigator.pop(context),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryTeal,
+                      backgroundColor: accentColor,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),

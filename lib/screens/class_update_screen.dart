@@ -196,7 +196,7 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
   Widget _buildClassUpdateCard(BuildContext context, ClassUpdate update, AppState appState) {
     final isUnread = !appState.isClassUpdateRead(update.id);
     final isHomework = update.isHomework;
-    final themeColor = isHomework ? const Color(0xFF059669) : const Color(0xFF2563EB);
+    final themeColor = isHomework ? AppColors.secondaryOrange : AppColors.primaryTeal;
     final bgIconColor = isHomework ? const Color(0xFFECFDF5) : const Color(0xFFEFF6FF);
     final borderIconColor = isHomework ? const Color(0xFFA7F3D0) : const Color(0xFFBFDBFE);
     final iconData = isHomework ? LucideIcons.bookOpen : LucideIcons.fileText;
@@ -385,29 +385,6 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
-                                      if (isUnread) ...[
-                                        const SizedBox(width: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                          decoration: BoxDecoration(
-                                            color: themeColor.withValues(alpha: 0.12),
-                                            borderRadius: BorderRadius.circular(6),
-                                            border: Border.all(
-                                              color: themeColor.withValues(alpha: 0.3),
-                                              width: 0.8,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'NEW',
-                                            style: TextStyle(
-                                              color: themeColor,
-                                              fontSize: 9,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: 0.5,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
                                     ],
                                   ),
                                 ],
@@ -780,7 +757,7 @@ class ClassUpdateDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isHomework = update.isHomework;
-    final themeColor = isHomework ? const Color(0xFF059669) : const Color(0xFF2563EB);
+    final themeColor = isHomework ? AppColors.secondaryOrange : AppColors.primaryTeal;
     final typeLabel = isHomework ? 'homeWork'.tr() : 'classWork'.tr();
 
     return Scaffold(

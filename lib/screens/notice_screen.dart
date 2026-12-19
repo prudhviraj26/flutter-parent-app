@@ -210,7 +210,7 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
   Widget _buildNoticeCard(BuildContext context, Notice notice, AppState appState) {
     final isUnread = !appState.isNoticeRead(notice.id);
     final isSchool = notice.isSchoolNotice;
-    final themeColor = isSchool ? const Color(0xFFEA580C) : const Color(0xFF7C3AED);
+    final themeColor = isSchool ? AppColors.primaryTeal : AppColors.secondaryOrange;
     final bgIconColor = isSchool ? const Color(0xFFFFF7ED) : const Color(0xFFF5F3FF);
     final borderIconColor = isSchool ? const Color(0xFFFFEDD5) : const Color(0xFFEDE9FE);
     final iconData = isSchool ? LucideIcons.megaphone : LucideIcons.users;
@@ -387,29 +387,6 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
-                                      if (isUnread) ...[
-                                        const SizedBox(width: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                          decoration: BoxDecoration(
-                                            color: themeColor.withValues(alpha: 0.12),
-                                            borderRadius: BorderRadius.circular(6),
-                                            border: Border.all(
-                                              color: themeColor.withValues(alpha: 0.3),
-                                              width: 0.8,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'NEW',
-                                            style: TextStyle(
-                                              color: themeColor,
-                                              fontSize: 9,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: 0.5,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
                                     ],
                                   ),
                                 ],

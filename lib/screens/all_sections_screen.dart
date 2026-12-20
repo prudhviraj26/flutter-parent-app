@@ -140,23 +140,18 @@ class AllSectionsScreen extends StatelessWidget {
           ),
         ],
       ),
-      SectionGroup(
-        title: 'learning'.tr(),
-        features: [
-          FeatureItem(
-            name: 'examResults'.tr(),
-            icon: LucideIcons.award,
-            path: '/exam-results',
-            color: AppColors.primaryTeal,
-          ),
-          FeatureItem(
-            name: 'examDetails'.tr(),
-            icon: LucideIcons.fileText,
-            path: '/exam-details',
-            color: AppColors.secondaryOrange,
-          ),
-        ],
-      ),
+      if (appState.examinationsEnabled && appState.children.isNotEmpty)
+        SectionGroup(
+          title: 'learning'.tr(),
+          features: [
+            FeatureItem(
+              name: 'examResults'.tr(),
+              icon: LucideIcons.award,
+              path: '/exam-results',
+              color: AppColors.primaryTeal,
+            ),
+          ],
+        ),
       SectionGroup(
         title: 'transport'.tr(),
         features: [

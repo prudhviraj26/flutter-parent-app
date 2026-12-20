@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'api_service.dart';
 import '../models/models.dart';
+import '../models/marksheet.dart';
 
 class ChildBroadcastSyncResult {
   final List<dynamic> notices;
@@ -54,6 +55,11 @@ class ParentApiService {
       );
     }
     throw Exception('Failed to load child broadcasts');
+  }
+
+  static Future<List<Marksheet>> getExamResults(String studentId) async {
+    final data = await ApiService.get('/parent/children/$studentId/exam-results') as List;
+    return data.cast<Map<String, dynamic>>().map(Marksheet.fromJson).toList();
   }
 
   /// Fetch child attendance

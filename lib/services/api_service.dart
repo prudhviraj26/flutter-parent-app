@@ -9,6 +9,9 @@ import 'device_info_service.dart';
 class ApiService {
   // Base URL for API
   static String get baseUrl {
+    if (kDebugMode && const bool.fromEnvironment('LOCAL_EXAM_REVIEW')) {
+      return 'http://10.0.2.2:3310/v1';
+    }
     return 'https://school.veyho.com/v1';
   }
 

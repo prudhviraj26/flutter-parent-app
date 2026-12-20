@@ -981,41 +981,6 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
   }
 }
 
-// 7. Exam Results Screen
-class ExamResultsScreen extends StatelessWidget {
-  const ExamResultsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ComingSoonScreen(
-      title: 'examResults'.tr(),
-      icon: LucideIcons.award,
-      featureName: 'Report Cards & Exam Results',
-      description: 'Term examination mark sheets, progress evaluations, and official digital report cards will be published here as soon as they are finalized by teachers.',
-      badgeText: 'Coming Soon',
-      headerColor: AppColors.primaryTeal,
-    );
-  }
-}
-
-// 8. Exam Details Screen
-class ExamDetailsScreen extends StatelessWidget {
-  const ExamDetailsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ComingSoonScreen(
-      title: 'examDetails'.tr(),
-      icon: LucideIcons.fileText,
-      featureName: 'Exam Schedules & Timetables',
-      description: 'Upcoming unit tests, mid-term timetables, syllabus portions, and seating arrangements will be available here prior to examination dates.',
-      badgeText: 'Coming Soon',
-      headerColor: AppColors.secondaryOrange,
-    );
-  }
-}
-
-// 9. Events Screen
 // 9. Events Screen
 class EventsScreen extends StatefulWidget {
   const EventsScreen({super.key});

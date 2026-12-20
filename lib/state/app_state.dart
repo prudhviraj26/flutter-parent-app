@@ -78,7 +78,7 @@ class AppState extends ChangeNotifier {
   bool _isHolidaysLoading = false;
   bool get isHolidaysLoading => _isHolidaysLoading;
 
-  final List<ExamResult> _examResultsDb = [];
+  bool _examinationsEnabled = false;
   final Map<String, List<Book>> _booksDb = {};
 
   bool _mustChangePassword = false;
@@ -446,6 +446,8 @@ class AppState extends ChangeNotifier {
       }
 
       final profile = await ParentApiService.getProfile();
+      _examinationsEnabled = profile['examinationsEnabled'] == true &&
+          (profile['children'] as List?)?.isNotEmpty == true;
       final fetchedParentId = profile['id']?.toString();
       if (fetchedParentId != null && fetchedParentId.isNotEmpty) {
         _parentId = fetchedParentId;
@@ -1185,6 +1187,7 @@ class AppState extends ChangeNotifier {
     _loggedIn = false;
     _mustChangePassword = false;
     _parentId = null;
+    _examinationsEnabled = false;
     _mobile = null;
     _parentName = null;
     _acceptedTermsVersion = null;
@@ -1776,7 +1779,7 @@ class AppState extends ChangeNotifier {
     }
     return _holidaysDb;
   }
-  List<ExamResult> get examResults => _examResultsDb;
+  bool get examinationsEnabled => _loggedIn && _examinationsEnabled;
   List<Book> get books => _booksDb[currentChild.id] ?? [];
 
   // Fetch active chat thread for current child

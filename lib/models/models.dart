@@ -1050,42 +1050,6 @@ class Holiday {
 }
 
 
-class ExamResult {
-  final String id;
-  final String title;
-  final String examClass; // mapped from class
-  final String date;
-  final String status; // 'Published' | 'Upcoming'
-
-  ExamResult({
-    required this.id,
-    required this.title,
-    required this.examClass,
-    required this.date,
-    required this.status,
-  });
-
-  factory ExamResult.fromJson(Map<String, dynamic> json) {
-    return ExamResult(
-      id: json['id'] as String,
-      title: json['title'] as String,
-      examClass: json['class'] as String,
-      date: json['date'] as String,
-      status: json['status'] as String,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'title': title,
-      'class': examClass,
-      'date': date,
-      'status': status,
-    };
-  }
-}
-
 class Book {
   final String id;
   final String title;

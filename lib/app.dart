@@ -16,6 +16,7 @@ import 'screens/payment_receipt_screen.dart';
 import 'screens/attendance_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/secondary_screens.dart';
+import 'screens/exam_results_screen.dart';
 import 'screens/library_screen.dart';
 
 class ParentApp extends StatelessWidget {
@@ -79,7 +80,6 @@ class ParentApp extends StatelessWidget {
             '/bus-tracking': (context) => const BusTrackingScreen(),
             '/gallery': (context) => const GalleryScreen(),
             '/exam-results': (context) => const ExamResultsScreen(),
-            '/exam-details': (context) => const ExamDetailsScreen(),
           },
         );
   }

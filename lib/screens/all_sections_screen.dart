@@ -51,9 +51,7 @@ class AllSectionsScreen extends StatelessWidget {
     }).length;
 
     // Compute fees status
-    final fees = appState.fees;
-    final bool isFeeDue = fees.status.toLowerCase() == 'due' ||
-        (fees.amount > 0 && fees.status.toLowerCase() != 'paid');
+    final isFeeDue = appState.fees.hasBalance;
 
     final sections = [
       SectionGroup(

@@ -9,6 +9,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
+import '../models/fee_tile.dart';
 import '../utils/date_formatter.dart';
 import '../services/api_service.dart';
 import '../services/device_info_service.dart';
@@ -64,7 +65,7 @@ class AppState extends ChangeNotifier {
   bool get isHealthLoading => _isHealthLoading;
   HealthRecord getChildHealthRecord(String studentId) =>
       _healthRecordsDb[studentId] ?? HealthRecord.empty(studentId);
-  final Map<String, Fee> _feesDb = {};
+  final FeeTileCache _feeTileCache = FeeTileCache();
   List<Album> _albumsDb = [];
   final Map<String, List<Album>> _childAlbumsDb = {};
   bool _isGalleryLoading = false;
@@ -578,7 +579,7 @@ class AppState extends ChangeNotifier {
     try {
       final results = await Future.wait([
         ParentApiService.getChildAttendance(studentId).catchError((_) => <String, dynamic>{}),
-        ParentApiService.getChildFees(studentId).catchError((_) => <String, dynamic>{}),
+        _feeTileCache.refresh(studentId, ParentApiService.getChildFees(studentId)),
         ParentApiService.getChildTeachers(studentId).catchError((_) => <String, dynamic>{}),
         ParentApiService.getChildEvents(studentId).catchError((_) => <dynamic>[]),
         ParentApiService.getChildHealth(studentId).catchError((_) => <String, dynamic>{}),
@@ -596,34 +597,6 @@ class AppState extends ChangeNotifier {
         debugPrint('Parse attendance note: $e');
       }
 
-      // 2. Fees
-      try {
-        final feeData = results[1] as Map<String, dynamic>;
-        if (feeData['summary'] != null) {
-          final summary = feeData['summary'];
-          final double balance = (summary['totalBalance'] ?? 0).toDouble();
-          final statusStr = balance == 0 ? 'Paid' : 'Due';
-
-          final historyList = (feeData['recentTransactions'] as List<dynamic>? ?? []).map((t) {
-            return FeeHistory(
-              id: t['id']?.toString() ?? '',
-              amount: (t['amountPaid'] as num? ?? 0).toDouble(),
-              date: t['paymentDate']?.toString() ?? '',
-              reference: t['receiptNumber']?.toString() ?? 'REC-001',
-              method: t['paymentMode']?.toString() ?? 'Online',
-            );
-          }).toList();
-
-          _feesDb[studentId] = Fee(
-            status: statusStr,
-            amount: balance,
-            dueDate: '10th of every month',
-            history: historyList,
-          );
-        }
-      } catch (e) {
-        debugPrint('Parse fee note: $e');
-      }
 
       // 3. Teachers
       try {
@@ -1209,7 +1182,7 @@ class AppState extends ChangeNotifier {
     _attendanceDb.clear();
     _eventsDb.clear();
     _healthRecordsDb.clear();
-    _feesDb.clear();
+    _feeTileCache.clear();
     _albumsDb.clear();
     _childAlbumsDb.clear();
     _readNoticeIds.clear();
@@ -1769,7 +1742,7 @@ class AppState extends ChangeNotifier {
   List<Teacher> get teachers => _teachersDb[currentChild.id] ?? (_teachersDb.values.isNotEmpty ? _teachersDb.values.first : []);
   Attendance get attendance => _attendanceDb[currentChild.id] ?? (_attendanceDb.values.isNotEmpty ? _attendanceDb.values.first : Attendance(month: '—', summary: AttendanceSummary(present: 0, absent: 0, holiday: 0, weekend: 0), calendar: {}));
   List<Event> get events => _eventsDb[currentChild.id] ?? (_eventsDb.values.isNotEmpty ? _eventsDb.values.first : []);
-  Fee get fees => _feesDb[currentChild.id] ?? (_feesDb.values.isNotEmpty ? _feesDb.values.first : Fee(status: '—', amount: 0.0, dueDate: '—', history: []));
+  FeeTile get fees => _feeTileCache.forChild(currentChild.id);
   List<Album> get albums => _childAlbumsDb[currentChild.id] ?? _albumsDb;
   List<Holiday> get holidays => getHolidaysForYear(_selectedAcademicYearId);
 

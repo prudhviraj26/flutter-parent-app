@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../state/app_state.dart';
+import '../models/fee_tile.dart';
 import '../services/notification_navigation_service.dart';
 import '../constants/colors.dart';
 import '../widgets/bottom_nav.dart';
@@ -449,7 +450,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           color: AppColors.secondaryOrange,
                           icon: LucideIcons.indianRupee,
                           title: 'fees'.tr(),
-                          subtitle: 'schoolFee'.tr(),
+                          subtitle: feeSubtitle(appState.fees, context.locale.languageCode),
+                          warning: appState.fees.status == FeeStatus.overdue,
                         ),
                       ),
                       const SizedBox(width: 16),
@@ -527,6 +529,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required String title,
     required String subtitle,
     int unreadCount = 0,
+    bool warning = false,
   }) {
     return Material(
       color: Colors.transparent,
@@ -534,7 +537,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.fromLTRB(20, 20, 20, warning ? 16 : 20),
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(20),
@@ -589,18 +592,58 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              DashboardSubtitle(text: subtitle, warning: warning),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+String feeSubtitle(FeeTile fee, String language) => switch (fee.status) {
+  FeeStatus.unavailable => 'schoolFee'.tr(),
+  FeeStatus.overdue => 'feeOverdue'.tr(),
+  FeeStatus.today => 'feeDueToday'.tr(),
+  FeeStatus.upcoming => 'feeDueDate'.tr(
+    args: [DateFormat('d MMM', language).format(fee.date!)],
+  ),
+  FeeStatus.pending => 'feePaymentPending'.tr(),
+  FeeStatus.cleared => 'feeNoDues'.tr(),
+};
+
+class DashboardSubtitle extends StatelessWidget {
+  const DashboardSubtitle({super.key, required this.text, required this.warning});
+
+  final String text;
+  final bool warning;
+
+  @override
+  Widget build(BuildContext context) {
+    const red = Color(0xFFB42318);
+    final label = Text(
+      text,
+      style: TextStyle(
+        color: warning ? red : Colors.white.withValues(alpha: 0.9),
+        fontSize: 12,
+        fontWeight: warning ? FontWeight.w600 : FontWeight.w400,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (!warning) return label;
+
+    return DecoratedBox(
+      decoration: const ShapeDecoration(color: Colors.white, shape: StadiumBorder()),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.warning_amber_rounded, size: 14, color: red),
+            const SizedBox(width: 4),
+            Flexible(child: label),
+          ],
         ),
       ),
     );

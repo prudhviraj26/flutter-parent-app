@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -12,25 +11,6 @@ class ReceiptStorageService {
       await root.create(recursive: true);
     }
     return root;
-  }
-
-  /// Removes any cached receipt folders from previous academic years.
-  static Future<void> cleanupPreviousAcademicYears(String? currentAcademicYearId) async {
-    if (currentAcademicYearId == null || currentAcademicYearId.isEmpty) return;
-    try {
-      final root = await _getReceiptsRoot();
-      await for (final entity in root.list()) {
-        if (entity is Directory) {
-          final folderName = entity.path.split(Platform.pathSeparator).last;
-          if (folderName != currentAcademicYearId) {
-            await entity.delete(recursive: true);
-            debugPrint('[ReceiptStorage] Cleaned up old academic year receipts: $folderName');
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('[ReceiptStorage] Cleanup note: $e');
-    }
   }
 
   static String _sanitizeFileName(String raw) {

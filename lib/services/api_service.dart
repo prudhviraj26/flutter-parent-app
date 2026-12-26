@@ -6,6 +6,11 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'device_info_service.dart';
 
+class NetworkUnavailable implements Exception {
+  @override
+  String toString() => 'Unable to connect to server. Please check your internet connection.';
+}
+
 class ApiService {
   // Base URL for API
   static String get baseUrl {
@@ -162,7 +167,7 @@ class ApiService {
     try {
       response = await http.get(url, headers: headers);
     } catch (e) {
-      throw Exception('Unable to connect to server. Please check your internet connection.');
+      throw NetworkUnavailable();
     }
 
     if (response.statusCode == 401 && requireAuth && !isRetry) {

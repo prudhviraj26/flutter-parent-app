@@ -12,6 +12,7 @@ import '../models/models.dart';
 import '../models/fee_tile.dart';
 import '../utils/date_formatter.dart';
 import '../services/api_service.dart';
+import '../services/receipt_storage_service.dart';
 import '../services/device_info_service.dart';
 import '../services/parent_api_service.dart';
 import '../services/gallery_local_store.dart';
@@ -187,7 +188,61 @@ class AppState extends ChangeNotifier {
   Completer<void>? _initCompleter;
 
   AppState() {
+    _lifecycle = AppLifecycleListener(onResume: cleanReceipts);
+    cleanReceipts();
     ensureInitialized();
+  }
+
+  late final AppLifecycleListener _lifecycle;
+  final receiptStore = ReceiptStore.init();
+  String? get receiptOwner => _loggedIn ? _parentId : null;
+  final _feeRequests = <String, Object>{};
+  final _receiptIds = <String, Set<String>>{};
+  final _feeUpdates = StreamController<Map<String, dynamic>>.broadcast();
+  Stream<Map<String, dynamic>> get feeUpdates => _feeUpdates.stream;
+
+  bool receiptActive(String student, String id) => _receiptIds[student]?.contains(id) == true;
+
+  Future<void> cleanReceipts() async {
+    try {
+      (await receiptStore).cleanup();
+    } catch (_) {
+      debugPrint('Receipt cleanup unavailable');
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _feeUpdates.close();
+    super.dispose();
+  }
+
+  Future<Map<String, dynamic>> loadFees(String student, {bool background = false}) async {
+    final parent = receiptOwner;
+    final request = _feeRequests[student] = Object();
+    final result = await ParentApiService.getChildFees(student);
+    if (result['studentId'] != student || receiptOwner != parent) {
+      throw const FormatException();
+    }
+    if (parent != null && _feeRequests[student] == request) {
+      _receiptIds[student] = {
+        for (final p in (result['recentTransactions'] as List).cast<Map<String, dynamic>>())
+          if (canDownload(p)) p['receiptId'] as String,
+      };
+      try {
+        final store = await receiptStore;
+        if (receiptOwner == parent && _feeRequests[student] == request) {
+          store.sync(parent, result);
+        }
+      } catch (_) {
+        debugPrint('Receipt cache unavailable');
+      }
+      if (background && !_feeUpdates.isClosed && _feeRequests[student] == request) {
+        _feeUpdates.add(result);
+      }
+    }
+    return result;
   }
 
   Future<void> ensureInitialized() async {
@@ -579,7 +634,7 @@ class AppState extends ChangeNotifier {
     try {
       final results = await Future.wait([
         ParentApiService.getChildAttendance(studentId).catchError((_) => <String, dynamic>{}),
-        _feeTileCache.refresh(studentId, ParentApiService.getChildFees(studentId)),
+        _feeTileCache.refresh(studentId, loadFees(studentId, background: true)),
         ParentApiService.getChildTeachers(studentId).catchError((_) => <String, dynamic>{}),
         ParentApiService.getChildEvents(studentId).catchError((_) => <dynamic>[]),
         ParentApiService.getChildHealth(studentId).catchError((_) => <String, dynamic>{}),
@@ -1157,6 +1212,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    final owner = receiptOwner;
+    _feeRequests.clear();
+    _receiptIds.clear();
     _loggedIn = false;
     _mustChangePassword = false;
     _parentId = null;
@@ -1183,6 +1241,13 @@ class AppState extends ChangeNotifier {
     _eventsDb.clear();
     _healthRecordsDb.clear();
     _feeTileCache.clear();
+    if (owner != null) {
+      try {
+        (await receiptStore).logout(owner);
+      } catch (_) {
+        debugPrint('Receipt logout cleanup unavailable');
+      }
+    }
     _albumsDb.clear();
     _childAlbumsDb.clear();
     _readNoticeIds.clear();

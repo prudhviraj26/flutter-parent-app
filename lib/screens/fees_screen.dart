@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -5,15 +6,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../constants/colors.dart';
 import '../models/fee_schedule.dart';
-import '../services/parent_api_service.dart';
 import '../services/api_service.dart';
 import '../services/receipt_storage_service.dart';
 import '../state/app_state.dart';
 import '../widgets/safe_back_scope.dart';
 
 class FeesScreen extends StatefulWidget {
-  const FeesScreen({super.key, this.load = ParentApiService.getChildFees});
-  final Future<FeeRow> Function(String) load;
+  const FeesScreen({super.key, this.load});
+  final Future<FeeRow> Function(String)? load;
 
   @override
   State<FeesScreen> createState() => _FeesScreenState();
@@ -24,26 +24,71 @@ class _FeesScreenState extends State<FeesScreen> {
   String? _error;
   int _selectedTab = 0; // 0 = Installments, 1 = Payment History
   String? _loadedStudentId;
+  StreamSubscription<FeeRow>? _updates;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.load == null) {
+      final app = context.read<AppState>();
+      _updates = app.feeUpdates.listen((data) {
+        if (!mounted ||
+            data['studentId'] != _loadedStudentId ||
+            app.currentChild.id != _loadedStudentId ||
+            !app.loggedIn) {
+          return;
+        }
+        if (_isLoading ||
+            _offline ||
+            _error != null ||
+            data['currentAcademicYearId'] != _yearId) {
+          _request++;
+        }
+        setState(() => _applyFees(data));
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _updates?.cancel();
+    super.dispose();
+  }
+
+  void _applyFees(FeeRow data) {
+    final reset =
+        _isLoading || _offline || _yearId != data['currentAcademicYearId'];
+    _offline = false;
+    _error = null;
+    _school = data['schoolId'] ?? '';
+    _period = data['currentAcademicYear'] ?? {};
+    _years = (data['academicYears'] as List).cast<FeeRow>();
+    _allPayments = (data['recentTransactions'] as List).cast<FeeRow>();
+    _allInstallments = (data['installments'] as List).cast<FeeRow>();
+    if (reset) _resetSchedule(data['currentAcademicYearId']);
+    _isLoading = false;
+  }
 
   int _request = 0;
   List<FeeRow> _years = [];
-  String? _currentYear;
   String? _yearId;
   String? _expanded;
   bool _showPaid = false;
   bool _showPrevious = false;
   List<FeeRow> _allPayments = [];
   List<FeeRow> _allInstallments = [];
-  final Map<String, String> _cachedReceiptPaths = {};
+  bool _offline = false;
+  String _school = '';
+  FeeRow _period = {};
   final Set<String> _downloadingReceiptIds = {};
 
   FeeRow get _year =>
       _years.firstWhere((y) => y['id'] == _yearId, orElse: () => {});
   FeeRow get _summary => _year['summary'] ?? {};
-  List<FeeRow> get _payments => _allPayments.where(_matches).toList();
+  List<FeeRow> get _payments => _allPayments;
   bool _matches(FeeRow row) => row['academicYearId'] == _yearId;
 
-  void _select(String? id) {
+  void _resetSchedule(String? id) {
     _downloadingReceiptIds.clear();
     _yearId = id;
     _expanded = null;
@@ -66,7 +111,7 @@ class _FeesScreenState extends State<FeesScreen> {
       _years = [];
       _allInstallments = [];
       _allPayments = [];
-      _cachedReceiptPaths.clear();
+      _offline = false;
       _loadFees();
     }
   }
@@ -84,42 +129,35 @@ class _FeesScreenState extends State<FeesScreen> {
       _error = null;
       _downloadingReceiptIds.clear();
     });
+    final app = context.read<AppState>();
     try {
-      final data = await widget.load(studentId);
+      final data = await (widget.load ?? app.loadFees)(studentId);
       if (!active()) return;
       if (data['studentId'] != studentId) throw const FormatException();
-      final years = (data['academicYears'] as List).cast<FeeRow>();
-      final payments = (data['recentTransactions'] as List).cast<FeeRow>();
-      final installments = (data['installments'] as List).cast<FeeRow>();
-      final cached = <String, String>{};
-      for (final p in payments) {
-        final number = p['receiptNumber'] as String?;
-        final id = p['receiptId'] as String?;
-        if (number == null || number.isEmpty || id == null) continue;
-        final path = await ReceiptStorageService.getCachedReceiptPath(
-          academicYearId: p['academicYearId'],
-          studentId: studentId,
-          receiptNumber: number,
-        );
-        if (!active()) return;
-        if (path != null) cached[id] = path;
+      setState(() => _applyFees(data));
+    } catch (e) {
+      if (!active()) return;
+      final owner = e is NetworkUnavailable ? app.receiptOwner : null;
+      if (owner != null) {
+        try {
+          final store = await app.receiptStore;
+          if (!active() || app.receiptOwner != owner) return;
+          final rows = store.offline(owner, studentId);
+          if (rows.isNotEmpty) {
+            setState(() {
+              _offline = true;
+              _selectedTab = 1;
+              _years = [];
+              _allPayments = rows;
+              _allInstallments = [];
+              _isLoading = false;
+            });
+            return;
+          }
+        } catch (_) {
+          /* Use normal retry screen when cache is unavailable. */
+        }
       }
-      setState(() {
-        _years = years;
-        _currentYear = data['currentAcademicYearId'];
-        _allPayments = payments;
-        _allInstallments = installments;
-        _select(
-          years.any((year) => year['id'] == _yearId)
-              ? _yearId
-              : _currentYear ?? years.firstOrNull?['id'],
-        );
-        _cachedReceiptPaths
-          ..clear()
-          ..addAll(cached);
-        _isLoading = false;
-      });
-    } catch (_) {
       if (!active()) return;
       setState(() {
         _error = 'feeLoadError'.tr();
@@ -142,67 +180,87 @@ class _FeesScreenState extends State<FeesScreen> {
     if (raw == null) return '—';
     final parsed = DateTime.tryParse(raw.toString());
     if (parsed == null) return '—';
-    return DateFormat('dd MMM yyyy').format(parsed.toLocal());
+    return DateFormat(
+      'dd MMM yyyy',
+      Localizations.localeOf(context).languageCode,
+    ).format(parsed);
   }
 
-  Future<void> _handleReceiptTap(Map<String, dynamic> payment) async {
-    final appState = Provider.of<AppState>(context, listen: false);
-    final studentId = appState.currentChild.id;
-    final receiptId = (payment['receiptId'] ?? '').toString();
-    final receiptNo = (payment['receiptNumber'] ?? '').toString();
-    final yearId = payment['academicYearId'] as String;
+  Future<void> _handleReceiptTap(FeeRow payment) async {
+    final app = context.read<AppState>();
+    final owner = app.receiptOwner;
+    final student = app.currentChild.id;
+    final id = payment['receiptId'] as String;
     final request = _request;
+    final offline = _offline;
     bool active() =>
         mounted &&
         request == _request &&
-        appState.currentChild.id == studentId &&
-        _yearId == yearId;
-    if (!active() || studentId != _loadedStudentId) return;
-
-    if (receiptId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Receipt is not available for this payment.'),
-        ),
-      );
+        owner == app.receiptOwner &&
+        _loadedStudentId == student &&
+        app.currentChild.id == student &&
+        (offline || app.receiptActive(student, id));
+    if (owner == null || !active() || _downloadingReceiptIds.contains(id)) {
       return;
     }
-
-    final existingPath = _cachedReceiptPaths[receiptId];
-    if (existingPath != null) {
-      await ReceiptStorageService.openReceipt(existingPath);
-      return;
-    }
-
-    setState(() => _downloadingReceiptIds.add(receiptId));
+    setState(() => _downloadingReceiptIds.add(id));
     try {
-      final res = await ApiService.get(
-        '/parent/children/$studentId/fees/receipts/$receiptId/download',
-      );
-      if (res is Map && res['pdfReady'] == true && res['downloadUrl'] != null) {
-        final savedPath = await ReceiptStorageService.downloadAndSaveReceipt(
-          downloadUrl: res['downloadUrl'].toString(),
-          academicYearId: yearId,
-          studentId: studentId,
-          receiptNumber: receiptNo.isNotEmpty ? receiptNo : receiptId,
+      if (offline) {
+        final verified = DateTime.parse(payment['verifiedAt']).toLocal();
+        final stamp = DateFormat(
+          'dd MMM yyyy, HH:mm',
+          context.locale.languageCode,
+        ).format(verified);
+        final accepted = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('payOffline'.tr()),
+            content: Text('payWarning'.tr(args: [stamp])),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text('cancel'.tr()),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text('payOpen'.tr()),
+              ),
+            ],
+          ),
         );
-        if (!active()) return;
-        setState(() {
-          _cachedReceiptPaths[receiptId] = savedPath;
-          _downloadingReceiptIds.remove(receiptId);
-        });
-        await ReceiptStorageService.openReceipt(savedPath);
-      } else {
-        throw Exception(
-          res?['message']?.toString() ?? 'Receipt PDF not ready yet.',
-        );
+        if (accepted != true || !active()) return;
       }
-    } catch (e) {
-      if (!mounted || !active()) return;
-      setState(() => _downloadingReceiptIds.remove(receiptId));
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
+      final store = await app.receiptStore;
+      final path = await store.obtain(
+        parent: owner,
+        student: student,
+        school: offline ? payment['schoolId'] : _school,
+        year: offline ? payment['year'] : _period,
+        payment: payment,
+        active: active,
+        fetch: offline
+            ? null
+            : () async {
+                final res = await ApiService.get(
+                  '/parent/children/$student/fees/receipts/$id/download',
+                );
+                if (!active() || res['pdfReady'] != true) {
+                  throw StateError('Unavailable');
+                }
+                return ReceiptStore.fetchPdf(res['downloadUrl']);
+              },
+      );
+      if (active()) await ReceiptStore.open(path);
+    } catch (_) {
+      if (mounted && request == _request) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('payError'.tr())));
+      }
+    } finally {
+      if (mounted && request == _request) {
+        setState(() => _downloadingReceiptIds.remove(id));
+      }
     }
   }
 
@@ -240,7 +298,7 @@ class _FeesScreenState extends State<FeesScreen> {
                 ),
               ),
               Text(
-                '$grade • ${currentChild.name}${_years.length == 1 ? " (${_year['name']})" : ""}',
+                '$grade • ${currentChild.name}${_year.isNotEmpty ? " (${_year['name']})" : ""}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -288,7 +346,7 @@ class _FeesScreenState extends State<FeesScreen> {
                           backgroundColor: AppColors.secondaryOrange,
                           foregroundColor: Colors.white,
                         ),
-                        child: Text('retry'.tr()),
+                        child: Text('feeRetry'.tr()),
                       ),
                     ],
                   ),
@@ -301,24 +359,12 @@ class _FeesScreenState extends State<FeesScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   children: [
-                    if (_years.length > 1)
-                      Row(
-                        children: [
-                          Expanded(child: Text('feeYear'.tr())),
-                          DropdownButton<String>(
-                            value: _yearId,
-                            items: [
-                              for (final y in _years)
-                                DropdownMenuItem<String>(
-                                  value: y['id'],
-                                  child: Text(y['name']),
-                                ),
-                            ],
-                            onChanged: (id) => setState(() => _select(id)),
-                          ),
-                        ],
-                      ),
-                    if (_year['assigned'] != true)
+                    if (_offline)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Text('payOfflineNotice'.tr()),
+                      )
+                    else if (_year['assigned'] != true)
                       Padding(
                         padding: const EdgeInsets.all(16),
                         child: Text('feeUnassigned'.tr()),
@@ -351,7 +397,7 @@ class _FeesScreenState extends State<FeesScreen> {
                                 ),
                                 Expanded(
                                   child: _buildSummaryMetric(
-                                    'paid'.tr(),
+                                    'feePaidAmount'.tr(),
                                     _formatInr(totalPaid),
                                     const Color(0xFF047857),
                                   ),
@@ -385,7 +431,7 @@ class _FeesScreenState extends State<FeesScreen> {
                         ),
                       ),
                     const SizedBox(height: 14),
-                    _previousYears(),
+                    if (!_offline) _previousYears(),
 
                     // Segmented Tabs: Installments | Payment History
                     Container(
@@ -398,16 +444,23 @@ class _FeesScreenState extends State<FeesScreen> {
                         children: [
                           Expanded(
                             child: _buildTabPill(
-                              label:
-                                  '${'installments'.tr()} (${schedule.count})',
+                              label: _offline
+                                  ? 'installments'.tr()
+                                  : "${'installments'.tr()} (${schedule.count})",
                               selected: _selectedTab == 0,
-                              onTap: () => setState(() => _selectedTab = 0),
+                              onTap: () {
+                                if (_offline) {
+                                  _loadFees();
+                                } else {
+                                  setState(() => _selectedTab = 0);
+                                }
+                              },
                             ),
                           ),
                           Expanded(
                             child: _buildTabPill(
                               label:
-                                  '${'paymentHistory'.tr()} (${_payments.length})',
+                                  '${'feeHistory'.tr()} (${_payments.length})',
                               selected: _selectedTab == 1,
                               onTap: () => setState(() => _selectedTab = 1),
                             ),
@@ -607,7 +660,7 @@ class _FeesScreenState extends State<FeesScreen> {
                   y['summary']['pendingAmount'] > 0),
         )
         .toList();
-    if (_yearId != _currentYear || older.isEmpty) {
+    if (older.isEmpty) {
       return const SizedBox.shrink();
     }
     final balance = older.fold<int>(
@@ -627,13 +680,14 @@ class _FeesScreenState extends State<FeesScreen> {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-          Text(
-            _formatInr(balance),
-            style: const TextStyle(
-              color: AppColors.primaryTealDark,
-              fontWeight: FontWeight.bold,
+          if (balance > 0)
+            Text(
+              _formatInr(balance),
+              style: const TextStyle(
+                color: AppColors.primaryTealDark,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
           _arrow(_showPrevious),
         ],
       ),
@@ -644,24 +698,55 @@ class _FeesScreenState extends State<FeesScreen> {
           AppColors.primaryTeal,
         ),
       if (_showPrevious)
-        for (final year in older)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(year['name']),
-            subtitle: year['summary']['pendingAmount'] > 0
-                ? Text(
-                    "${'feeClearance'.tr()} · ${_formatInr(year['summary']['pendingAmount'])}",
-                  )
-                : null,
-            trailing: Text(_formatInr(year['summary']['totalBalance'])),
-            onTap: () => setState(() => _select(year['id'])),
+        for (final year in older) ...[
+          const Divider(color: AppColors.border),
+          _buildAmountRow(
+            year['name'],
+            _formatInr(year['summary']['totalBalance']),
+            AppColors.textMain,
           ),
-      const Divider(color: AppColors.border),
-      _buildAmountRow(
-        'feeOutstanding'.tr(),
-        _formatInr(balance + _summary['totalBalance']),
-        AppColors.textMain,
-      ),
+          for (final row in _allInstallments.where(
+            (r) =>
+                r['academicYearId'] == year['id'] &&
+                (r['outstandingAmount'] > 0 || (r['pendingAmount'] ?? 0) > 0),
+          ))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                children: [
+                  _buildAmountRow(
+                    row['name'],
+                    _formatInr(row['outstandingAmount']),
+                    AppColors.primaryTealDark,
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      "${'dueOn'.tr()} ${_formatDate(row['dueDate'])}",
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                  if ((row['pendingAmount'] ?? 0) > 0)
+                    _buildAmountRow(
+                      'feeClearance'.tr(),
+                      _formatInr(row['pendingAmount']),
+                      AppColors.primaryTeal,
+                    ),
+                ],
+              ),
+            ),
+        ],
+      if (balance > 0) ...[
+        const Divider(color: AppColors.border),
+        _buildAmountRow(
+          'feeOutstanding'.tr(),
+          _formatInr(balance + (_summary['totalBalance'] ?? 0)),
+          AppColors.textMain,
+        ),
+      ],
     ]);
   }
 
@@ -788,7 +873,7 @@ class _FeesScreenState extends State<FeesScreen> {
             AppColors.textMain,
           ),
           _buildAmountRow(
-            'paid'.tr(),
+            'feePaidAmount'.tr(),
             _formatInr(inst['paidAmount']),
             const Color(0xFF047857),
           ),
@@ -830,112 +915,141 @@ class _FeesScreenState extends State<FeesScreen> {
     );
   }
 
-  String _formatPaymentMode(dynamic raw) {
-    final str = (raw ?? '').toString().trim();
-    if (str.isEmpty) return '—';
-    return str
-        .split(RegExp(r'[_\s]+'))
-        .where((w) => w.isNotEmpty)
-        .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
-        .join(' ');
-  }
+  String _formatPaymentMode(dynamic raw) => switch (raw) {
+    'upi_manual' || 'upi' => 'feeUpi'.tr(),
+    'dd' => 'feeDd'.tr(),
+    'cash' => 'payCash'.tr(),
+    'cheque' => 'payCheque'.tr(),
+    'bank_transfer' => 'payBank'.tr(),
+    'card' => 'payCard'.tr(),
+    _ => '—',
+  };
 
-  Widget _buildPaymentCard(Map<String, dynamic> payment) {
-    final receiptId = (payment['receiptId'] ?? '').toString();
-    final isDownloading = _downloadingReceiptIds.contains(receiptId);
-
+  Widget _buildPaymentCard(FeeRow p) {
+    final state = PaymentState.of(p);
+    final confirmed = state == PaymentState.confirmed;
+    final busy = _downloadingReceiptIds.contains(p['receiptId']);
+    final color = switch (state) {
+      PaymentState.confirmed => const Color(0xFF047857),
+      PaymentState.pending => const Color(0xFFC2410C),
+      _ => const Color(0xFFB91C1C),
+    };
+    final yearId = _offline ? p['year']['id'] : _yearId;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _formatDate(payment['paymentDate']),
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${payment['receiptNumber'] ?? '—'} • ${_formatPaymentMode(payment['paymentMode'])}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Row(
             children: [
-              Text(
-                _formatInr(payment['amountPaid']),
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+              Expanded(
+                child: Text(
+                  _formatDate(p['paymentDate']),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textMain,
+                  ),
                 ),
               ),
-              const SizedBox(height: 6),
-              if (receiptId.isNotEmpty)
-                InkWell(
-                  onTap: isDownloading
-                      ? null
-                      : () => _handleReceiptTap(payment),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.secondaryOrange,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isDownloading)
-                          const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        else
-                          const Icon(
-                            LucideIcons.download,
-                            size: 13,
-                            color: Colors.white,
-                          ),
-                        const SizedBox(width: 5),
-                        Text(
-                          'downloadReceipt'.tr(),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
+              Flexible(
+                child: Text(
+                  _formatInr(p['amountPaid']),
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textMain,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            "${p['receiptNumber'] ?? '—'} • ${_formatPaymentMode(p['paymentMode'])}",
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+          if (p['academicYearId'] != yearId && p['feeAcademicYearName'] != null)
+            Text(
+              'payAgainst'.tr(args: [p['feeAcademicYearName']]),
+              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.09),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    state.label.tr(),
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-            ],
+                if (confirmed &&
+                    p['receiptStatus'] == 'active' &&
+                    p['receiptId'] != null)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.secondaryOrange,
+                          foregroundColor: AppColors.textMain,
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        onPressed: busy || !canDownload(p)
+                            ? null
+                            : () => _handleReceiptTap(p),
+                        icon: busy
+                            ? const SizedBox.square(
+                                dimension: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(LucideIcons.download, size: 15),
+                        label: Text(
+                          'download'.tr(),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (!canDownload(p))
+                        Text(
+                          'payPreparing'.tr(),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ],
       ),

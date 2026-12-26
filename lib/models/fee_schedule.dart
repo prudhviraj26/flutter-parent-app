@@ -6,7 +6,7 @@ enum InstallmentState {
   upcoming('upcoming'),
   partial('feePartial'),
   processing('feeProcessing'),
-  paid('paid');
+  paid('feePaidStatus');
 
   const InstallmentState(this.label);
   final String label;

@@ -85,7 +85,7 @@ class ParentApiService {
 
   /// Fetch child fee breakdown and payment transactions
   static Future<Map<String, dynamic>> getChildFees(String studentId) async {
-    final response = await ApiService.get('/parent/children/$studentId/fees');
+    final response = await ApiService.get('/parent/children/$studentId/fees?scope=current');
     if (response is Map<String, dynamic>) {
       return response;
     }

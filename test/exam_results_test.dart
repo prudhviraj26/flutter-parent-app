@@ -1,8 +1,36 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:school_parent_app/models/models.dart' show Child;
+import 'package:school_parent_app/state/app_state.dart';
 import 'package:school_parent_app/models/marksheet.dart';
 import 'package:school_parent_app/screens/exam_results_screen.dart';
+import 'package:school_parent_app/services/parent_api_service.dart';
+
+class ExamFamily extends ChangeNotifier implements AppState {
+  @override
+  bool get examinationsEnabled => true;
+  @override
+  final children = [
+    for (final name in ['Dhruv Singh', 'Anaya Singh'])
+      Child(
+        id: name,
+        studentId: name,
+        name: name,
+        grade: 'Class 3 A',
+        enrollmentNo: '',
+        dob: '',
+        gender: '',
+        apaarId: '',
+        penNo: '',
+      ),
+  ];
+  @override
+  Child get currentChild => children.first;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 Marksheet sheet(
   String name, {
@@ -27,11 +55,108 @@ Marksheet sheet(
 Widget page(String id, Future<List<Marksheet>> Function(String) load) =>
     MaterialApp(
       home: Scaffold(
-        body: PublishedResults(studentId: id, load: load, translate: (s) => s),
+        body: PublishedResults(
+          studentId: id,
+          load: (id) async => (year: '2026-27', results: await load(id)),
+          translate: (s) => s,
+        ),
       ),
     );
 
 void main() {
+  testWidgets(
+    'exam results route supplies the API loader without an override',
+    (tester) async {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppState>.value(
+          value: ExamFamily(),
+          child: MaterialApp(
+            home: const SizedBox(),
+            routes: {'/exam-results': (_) => const ExamResultsScreen()},
+          ),
+        ),
+      );
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .pushNamed('/exam-results');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      final results = tester.widget<PublishedResults>(
+        find.byType(PublishedResults),
+      );
+      expect(results.load, equals(ParentApiService.getExamResults));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('header alone shows selected child and refreshes results', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var loads = 0;
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: ExamFamily(),
+        child: MaterialApp(
+          home: ExamResultsScreen(
+            load: (id) async {
+              expect(id, 'Dhruv Singh');
+              return (year: '2026-27', results: [sheet('Exam ${++loads}')]);
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text(' (2026-27)'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Dhruv Singh'), findsOneWidget);
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(find.textContaining('Class 3 · A'), findsNothing);
+    await tester.tap(find.byTooltip('resultRefresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exam 2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('current year stays visible with a long name and no results', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final family = ExamFamily();
+    family.children[0] = Child(
+      id: "long",
+      studentId: "long",
+      name: "Aarav Chandrashekhar Kulkarni",
+      grade: "Grade 1 A",
+      enrollmentNo: "",
+      dob: "",
+      gender: "",
+      apaarId: "",
+      penNo: "",
+    );
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: family,
+        child: MaterialApp(
+          home: ExamResultsScreen(
+            load: (_) async => (year: '2027-28', results: <Marksheet>[]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(' (2027-28)'), findsOneWidget);
+    expect(find.text('examResultsEmpty'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   test(
     'numeric totals exclude grade-only subjects, preserve zero and distinguish absence',
     () {
@@ -43,34 +168,35 @@ void main() {
       expect(sheet('Term', value: 'Absent').subjects.first.belowPass, isFalse);
     },
   );
-  testWidgets(
-    'displays only selected year with most recent marksheet expanded',
-    (tester) async {
-      await tester.pumpWidget(
-        page(
-          'child',
-          (id) async => [
-            sheet('Term 2'),
-            sheet('Term 1'),
-            sheet('Final', year: '2025-26', value: 'Absent'),
-          ],
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('0 / 50'), findsOneWidget);
-      expect(find.text('resultBelowPass'), findsOneWidget);
-      expect(find.text('19.15 / 70'), findsOneWidget);
-      expect(find.text('Final'), findsNothing);
-      await tester.tap(find.byType(DropdownButton<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('2025-26').last);
-      await tester.pumpAndSettle();
-      expect(find.text('Final'), findsOneWidget);
-      expect(find.text('absent'), findsOneWidget);
-      expect(find.text('resultNoTotal'), findsOneWidget);
-      expect(find.text('Term 2'), findsNothing);
-    },
-  );
+  testWidgets('all current exams start collapsed without a year selector', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      page(
+        'child',
+        (id) async => [
+          sheet('Term 2'),
+          sheet('Term 1'),
+          sheet('Final', value: 'Absent'),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Term 1'), findsOneWidget);
+    expect(find.text('0 / 50'), findsNothing);
+    await tester.tap(find.text('Term 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 / 50'), findsOneWidget);
+    expect(find.text('resultBelowPass'), findsOneWidget);
+    expect(find.text('19.15 / 70'), findsOneWidget);
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(find.text('absent'), findsNothing);
+    await tester.tap(find.text('Final'));
+    await tester.pumpAndSettle();
+    expect(find.text('absent'), findsOneWidget);
+    expect(find.text('resultNoTotal'), findsOneWidget);
+    expect(find.text('Term 2'), findsOneWidget);
+  });
   testWidgets('late responses cannot display another child’s results', (
     tester,
   ) async {
@@ -101,6 +227,9 @@ void main() {
     await tester.tap(find.text('resultRetry'));
     await tester.pumpAndSettle();
     expect(find.text('Published'), findsOneWidget);
+    expect(find.text('Art'), findsNothing);
+    await tester.tap(find.text('Published'));
+    await tester.pumpAndSettle();
     expect(find.text('Art'), findsOneWidget);
     expect(find.text('resultTotal'), findsNothing);
   });

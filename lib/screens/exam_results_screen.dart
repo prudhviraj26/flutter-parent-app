@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../constants/colors.dart';
 import '../models/marksheet.dart';
 import '../services/parent_api_service.dart';
@@ -8,8 +9,18 @@ import '../state/app_state.dart';
 import '../utils/date_formatter.dart';
 import '../widgets/safe_back_scope.dart';
 
-class ExamResultsScreen extends StatelessWidget {
-  const ExamResultsScreen({super.key});
+class ExamResultsScreen extends StatefulWidget {
+  const ExamResultsScreen({super.key, this.load});
+  final Future<ExamResults> Function(String)? load;
+
+  @override
+  State<ExamResultsScreen> createState() => _ExamResultsScreenState();
+}
+
+class _ExamResultsScreenState extends State<ExamResultsScreen> {
+  String? _year;
+  String? _student;
+  final _results = GlobalKey<_PublishedResultsState>();
 
   @override
   Widget build(BuildContext context) {
@@ -24,10 +35,54 @@ class ExamResultsScreen extends StatelessWidget {
         appBar: AppBar(
           backgroundColor: AppColors.primaryTeal,
           foregroundColor: Colors.white,
-          title: Text(
-            'examResults'.tr(),
-            style: const TextStyle(fontWeight: FontWeight.bold),
+          elevation: 0,
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'examResults'.tr(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+              if (enabled)
+                DefaultTextStyle(
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          [
+                            child.grade,
+                            child.name,
+                          ].where((part) => part.trim().isNotEmpty).join(' • '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (_student == child.id && _year != null)
+                        Text(' ($_year)'),
+                    ],
+                  ),
+                ),
+            ],
           ),
+          actions: [
+            if (enabled)
+              IconButton(
+                tooltip: 'resultRefresh'.tr(),
+                icon: const Icon(LucideIcons.refreshCw, size: 20),
+                onPressed: () => _results.currentState?.refresh(),
+              ),
+          ],
         ),
         body: !enabled
             ? Center(
@@ -37,67 +92,16 @@ class ExamResultsScreen extends StatelessWidget {
                 ),
               )
             : SafeArea(
-                child: Column(
-                  children: [
-                    Container(
-                      color: AppColors.card,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.school_outlined,
-                            color: AppColors.primaryTeal,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: state.children.length == 1
-                                ? Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                    ),
-                                    child: Text(
-                                      child.name,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  )
-                                : DropdownButtonHideUnderline(
-                                    child: DropdownButton<String>(
-                                      isExpanded: true,
-                                      value: child.id,
-                                      items: [
-                                        for (final c in state.children)
-                                          DropdownMenuItem(
-                                            value: c.id,
-                                            child: Text(
-                                              c.name,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                      ],
-                                      onChanged: (id) {
-                                        if (id != null && id != child.id) {
-                                          state.switchToChildById(id);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: PublishedResults(
-                        studentId: child.id,
-                        load: ParentApiService.getExamResults,
-                        translate: (key) => key.tr(),
-                      ),
-                    ),
-                  ],
+                child: PublishedResults(
+                  key: _results,
+                  studentId: child.id,
+                  currentGrade: child.grade,
+                  onYear: (year) => setState(() {
+                    _year = year;
+                    _student = child.id;
+                  }),
+                  load: widget.load ?? ParentApiService.getExamResults,
+                  translate: (key) => key.tr(),
                 ),
               ),
       ),
@@ -107,11 +111,15 @@ class ExamResultsScreen extends StatelessWidget {
 
 class PublishedResults extends StatefulWidget {
   final String studentId;
-  final Future<List<Marksheet>> Function(String) load;
+  final String? currentGrade;
+  final ValueChanged<String?>? onYear;
+  final Future<ExamResults> Function(String) load;
   final String Function(String) translate;
   const PublishedResults({
     super.key,
     required this.studentId,
+    this.currentGrade,
+    this.onYear,
     required this.load,
     required this.translate,
   });
@@ -121,7 +129,6 @@ class PublishedResults extends StatefulWidget {
 
 class _PublishedResultsState extends State<PublishedResults> {
   List<Marksheet> sheets = [];
-  String? year;
   bool loading = true, failed = false;
   int request = 0;
 
@@ -135,7 +142,6 @@ class _PublishedResultsState extends State<PublishedResults> {
   void didUpdateWidget(PublishedResults oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.studentId != widget.studentId) {
-      year = null;
       refresh();
     }
   }
@@ -151,10 +157,10 @@ class _PublishedResultsState extends State<PublishedResults> {
       final results = await widget.load(widget.studentId);
       if (!mounted || current != request) return;
       setState(() {
-        sheets = results;
-        if (!sheets.any((s) => s.year == year)) year = sheets.firstOrNull?.year;
+        sheets = results.results;
         loading = false;
       });
+      widget.onYear?.call(results.year);
     } catch (_) {
       if (!mounted || current != request) return;
       setState(() {
@@ -172,9 +178,8 @@ class _PublishedResultsState extends State<PublishedResults> {
         child: CircularProgressIndicator(color: AppColors.primaryTeal),
       );
     }
-    final years = sheets.map((s) => s.year).toSet();
-    final visible = sheets.where((s) => s.year == year);
     return RefreshIndicator(
+      color: AppColors.primaryTeal,
       onRefresh: refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -206,36 +211,7 @@ class _PublishedResultsState extends State<PublishedResults> {
               ),
             )
           else ...[
-            Row(
-              children: [
-                Expanded(
-                  child: years.length == 1
-                      ? Text(
-                          '${t("resultYear")} · $year',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        )
-                      : DropdownButton<String>(
-                          isExpanded: true,
-                          value: year,
-                          items: [
-                            for (final y in years)
-                              DropdownMenuItem(
-                                value: y,
-                                child: Text('${t("resultYear")} · $y'),
-                              ),
-                          ],
-                          onChanged: (v) => setState(() => year = v),
-                        ),
-                ),
-                IconButton(
-                  tooltip: t('resultRefresh'),
-                  onPressed: refresh,
-                  icon: const Icon(Icons.refresh, color: AppColors.primaryTeal),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            for (final sheet in visible)
+            for (final sheet in sheets)
               Card(
                 key: ValueKey(sheet.id),
                 elevation: 0,
@@ -247,9 +223,9 @@ class _PublishedResultsState extends State<PublishedResults> {
                   side: const BorderSide(color: AppColors.border),
                 ),
                 child: ExpansionTile(
-                  initiallyExpanded: sheet == visible.first,
                   shape: const Border(),
                   collapsedShape: const Border(),
+                  collapsedIconColor: AppColors.textMuted,
                   iconColor: AppColors.primaryTeal,
                   title: Text(
                     sheet.name,
@@ -259,7 +235,12 @@ class _PublishedResultsState extends State<PublishedResults> {
                     ),
                   ),
                   subtitle: Text(
-                    '${sheet.section}\n${t("published")} · ${DateFormatter.formatDisplayDate(sheet.publishedAt)}',
+                    [
+                      if (sheet.section.replaceAll(' · ', ' ').trim() !=
+                          widget.currentGrade)
+                        sheet.section,
+                      '${t("published")} · ${DateFormatter.formatDisplayDate(sheet.publishedAt)}',
+                    ].join('\n'),
                     style: const TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 12,

@@ -341,7 +341,7 @@
   "openingPdf": "Opening PDF preview...",
   "resultNotPublished": "Result not yet published",
   "healthRecordsEmpty": "Health records will appear here when shared by the school.",
-  "examResultsEmpty": "Exam results will appear here when shared by the school.",
+  "examResultsEmpty": "No exam results have been published for this academic year yet.",
   "resultRefresh": "Refresh results",
   "resultRetry": "Could not load results. Tap to retry.",
   "resultTotal": "Total marks",

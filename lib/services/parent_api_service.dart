@@ -57,9 +57,14 @@ class ParentApiService {
     throw Exception('Failed to load child broadcasts');
   }
 
-  static Future<List<Marksheet>> getExamResults(String studentId) async {
-    final data = await ApiService.get('/parent/children/$studentId/exam-results') as List;
-    return data.cast<Map<String, dynamic>>().map(Marksheet.fromJson).toList();
+  static Future<ExamResults> getExamResults(String studentId) async {
+    final data = await ApiService.get(
+      '/parent/children/$studentId/exam-results?includeYear=true',
+    ) as Map<String, dynamic>;
+    return (
+      year: data['year'] as String?,
+      results: (data['results'] as List).cast<Map<String, dynamic>>().map(Marksheet.fromJson).toList(),
+    );
   }
 
   /// Fetch child attendance

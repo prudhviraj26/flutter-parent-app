@@ -1,3 +1,5 @@
+typedef ExamResults = ({String? year, List<Marksheet> results});
+
 class SubjectResult {
   final String name;
   final String value;

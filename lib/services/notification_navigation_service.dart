@@ -45,6 +45,8 @@ class NotificationNavigationService {
   /// Active chat identifier currently open in view (suppresses foreground notification banners)
   static String? activeChatThreadId;
   static String? activeTeacherId;
+  static String? activeChatStudentId;
+  static Object? activeChatRoute;
 
   /// Initializes Firebase and Local Notification subsystems safely
   static Future<void> initialize() async {
@@ -165,7 +167,10 @@ class NotificationNavigationService {
           (activeChatThreadId == chatThread || activeChatThreadId == teacherId);
       final matchesTeacher = activeTeacherId != null &&
           (activeTeacherId == teacherId || activeTeacherId == chatThread);
-      if (matchesThread || matchesTeacher) {
+      final studentId = message.data['studentId']?.toString();
+      final sameChild = studentId == activeChatStudentId && studentId != null;
+      if ((sameChild && (matchesThread || matchesTeacher)) ||
+          (studentId == null && chatThread != null && activeChatThreadId == chatThread)) {
         debugPrint('[FCM Foreground] Suppressed heads-up banner for active chat thread $chatThread / $teacherId');
         return;
       }
@@ -349,21 +354,38 @@ class NotificationNavigationService {
         final appState = Provider.of<AppState>(context, listen: false);
         final studentId = data['studentId']?.toString();
         final targetChildId = (studentId != null && studentId.isNotEmpty)
-            ? studentId
+            ? appState.resolveChildId(studentId)
             : appState.currentChild.id;
 
-        if (appState.loggedIn && targetChildId.isNotEmpty) {
+        if (appState.loggedIn && targetChildId != null && targetChildId.isNotEmpty) {
           final type = data['type']?.toString().toLowerCase();
           final chatThread = data['threadId']?.toString();
           final teacherId = data['teacherId']?.toString();
           final isChat = (type == 'chat' || type == 'parent_chat');
           final matchesChat = isChat &&
+              targetChildId == activeChatStudentId && targetChildId == appState.currentChild.id &&
               ((activeChatThreadId != null && (activeChatThreadId == chatThread || activeChatThreadId == teacherId)) ||
                (activeTeacherId != null && (activeTeacherId == teacherId || activeTeacherId == chatThread)));
           if (matchesChat) {
             final target = activeTeacherId ?? teacherId ?? activeChatThreadId;
             if (target != null && target.isNotEmpty) {
               appState.pollChatDelta(target);
+            }
+          } else if (isChat && targetChildId == appState.currentChild.id) {
+            appState.fetchChatForActiveChild();
+          } else if (type == 'fees' || type == 'fee_due') {
+            appState.refreshFeeTile(targetChildId);
+          } else if (type == 'holiday' || type == 'holidays') {
+            appState.fetchAcademicYearsAndHolidays(silent: true);
+          } else if (type == 'event' || type == 'events') {
+            appState.fetchEvents(targetChildId, automatic: true, silent: true);
+            appState.fetchGallery(targetChildId, silent: true);
+          } else if (const {'notice', 'broadcast', 'school_notice', 'class_notice',
+              'homework', 'classwork', 'class_update', 'gallery'}.contains(type)) {
+            appState.syncChildBroadcasts(targetChildId, silent: true);
+            // Published event media can also create a gallery notice.
+            if (!const {'homework', 'classwork', 'class_update'}.contains(type)) {
+              appState.fetchGallery(targetChildId, silent: true);
             }
           } else {
             debugPrint('[FCM Sync] Auto-refreshing live data for student: $targetChildId');
@@ -415,20 +437,24 @@ class NotificationNavigationService {
     final threadId = data['threadId']?.toString();
 
     final context = navigatorKey.currentContext;
-    AppState? appState;
-    if (context != null) {
-      appState = Provider.of<AppState>(context, listen: false);
-    }
-
-    // 1. Child-Aware Auto-Switch:
-    // If notification is bound to a specific student, auto-switch active child
-    if (appState != null && studentId != null && studentId.isNotEmpty) {
+    if (context == null) return;
+    final appState = Provider.of<AppState>(context, listen: false);
+    if (!appState.loggedIn) return;
+    final owner = appState.session;
+    final targeted = studentId != null && studentId.isNotEmpty;
+    final childId = targeted ? appState.resolveChildId(studentId) : appState.currentChild.id;
+    if (childId == null) return;
+    bool stillSelected() => appState.loggedIn && owner == appState.session &&
+        appState.currentChild.id == childId;
+    if (targeted) {
       try {
         await appState.switchToChildById(studentId);
       } catch (e) {
         debugPrint('[NotificationNavigation] Sibling switch note: $e');
+        return;
       }
     }
+    if (!stillSelected()) return;
 
     final nav = navigatorKey.currentState;
     if (nav == null) {
@@ -444,7 +470,7 @@ class NotificationNavigationService {
           (threadId != null &&
               threadId.isNotEmpty &&
               activeChatThreadId == threadId);
-      if (matchesActive) {
+      if (matchesActive && activeChatStudentId == childId) {
         return;
       }
     }
@@ -457,8 +483,7 @@ class NotificationNavigationService {
       case 'chat':
       case 'parent_chat':
         nav.pushNamed('/talk-to-teacher');
-        if (appState != null &&
-            ((teacherId != null && teacherId.isNotEmpty) ||
+        if (((teacherId != null && teacherId.isNotEmpty) ||
                 (threadId != null && threadId.isNotEmpty))) {
           Teacher? targetTeacher = _firstWhereOrNull(
             appState.teachers,
@@ -470,6 +495,7 @@ class NotificationNavigationService {
           );
           if (targetTeacher == null) {
             await appState.fetchChatForActiveChild();
+            if (!stillSelected()) return;
             targetTeacher = _firstWhereOrNull(
               appState.teachers,
               (t) =>
@@ -482,7 +508,7 @@ class NotificationNavigationService {
           if (targetTeacher != null && nav.mounted) {
             nav.push(
               MaterialPageRoute(
-                builder: (_) => TeacherChatScreen(teacher: targetTeacher!),
+                builder: (_) => TeacherChatScreen(teacher: targetTeacher!, studentId: childId),
               ),
             );
           }
@@ -495,16 +521,18 @@ class NotificationNavigationService {
             ? 'Homework'
             : (effectiveType == 'classwork' ? 'Classwork' : null);
         nav.pushNamed('/class-update', arguments: filterArg);
-        if (appState != null && broadcastId != null && broadcastId.isNotEmpty) {
+        if (broadcastId != null && broadcastId.isNotEmpty) {
           ClassUpdate? targetUpdate = _firstWhereOrNull(
             appState.classUpdates,
             (u) => u.id == broadcastId,
           );
           if (targetUpdate == null && appState.currentChild.id.isNotEmpty) {
-            await appState.fetchClassUpdates(
+            await appState.syncChildBroadcasts(
               appState.currentChild.id,
               forceFull: true,
+              targetId: broadcastId,
             );
+            if (!stillSelected()) return;
             targetUpdate = _firstWhereOrNull(
               appState.classUpdates,
               (u) => u.id == broadcastId,
@@ -528,16 +556,18 @@ class NotificationNavigationService {
             ? 'Class'
             : (effectiveType == 'school_notice' ? 'School' : null);
         nav.pushNamed('/school-notice', arguments: noticeArg);
-        if (appState != null && broadcastId != null && broadcastId.isNotEmpty) {
+        if (broadcastId != null && broadcastId.isNotEmpty) {
           Notice? targetNotice = _firstWhereOrNull(
             appState.notices,
             (n) => n.id == broadcastId,
           );
           if (targetNotice == null && appState.currentChild.id.isNotEmpty) {
-            await appState.fetchNotices(
+            await appState.syncChildBroadcasts(
               appState.currentChild.id,
               forceFull: true,
+              targetId: broadcastId,
             );
+            if (!stillSelected()) return;
             targetNotice = _firstWhereOrNull(
               appState.notices,
               (n) => n.id == broadcastId,

@@ -20,6 +20,15 @@ class TestTranslations extends AssetLoader {
 }
 
 class Family extends ChangeNotifier implements AppState {
+  @override
+  int yearRevision = 0;
+  @override
+  bool yearUnavailable = false;
+  void rollover() {
+    yearRevision++;
+    notifyListeners();
+  }
+
   String id = 'a';
   @override
   Child get currentChild => Child(

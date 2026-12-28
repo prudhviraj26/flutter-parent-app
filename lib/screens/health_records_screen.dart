@@ -1,3 +1,4 @@
+import '../widgets/load_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -24,6 +25,7 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final appState = Provider.of<AppState>(context, listen: false);
       appState.fetchChildHealth(appState.currentChild.id);
     });
@@ -106,16 +108,15 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
             ),
         ],
       ),
-      body: Stack(
+      body: LoadGuard(
+        issue: appState.healthIssue,
+        hasData: appState.hasHealthData,
+        retry: () => appState.fetchChildHealth(currentChild.id),
+        child: Stack(
         children: [
           RefreshIndicator(
             color: AppColors.primaryTeal,
-            onRefresh: () async {
-              await Future.wait([
-                appState.fetchChildHealth(currentChild.id),
-                appState.fetchLiveChildData(currentChild.id),
-              ]);
-            },
+            onRefresh: () => appState.fetchChildHealth(currentChild.id),
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -283,6 +284,7 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
               ),
             ),
         ],
+      ),
       ),
       ),
     );

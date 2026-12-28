@@ -1,3 +1,4 @@
+import '../widgets/load_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -22,7 +23,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
     _selectedMonth = now.month;
     _selectedYear = now.year;
 
@@ -32,6 +33,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   Future<void> _loadAttendance() async {
+    if (!mounted) return;
     final appState = Provider.of<AppState>(context, listen: false);
     await appState.fetchAttendanceForMonth(
       appState.currentChild.id,
@@ -399,7 +401,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   @override
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
-    final attendance = appState.attendance;
+    final attendance = appState.attendanceFor(_selectedYear, _selectedMonth) ?? appState.attendance;
+    final wrongMonth = attendance.month == '—' || attendance.monthNumber != _selectedMonth || attendance.year != _selectedYear;
+    final outside = !appState.allowsMonth(_selectedYear, _selectedMonth) || appState.attendanceUnavailable(_selectedYear, _selectedMonth);
     final currentChild = appState.currentChild;
     final childAvatarBytes = appState.childAvatarBytesFor(currentChild.id);
     final isLoading = appState.isAttendanceLoading;
@@ -412,7 +416,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final leadingEmptyCount = firstDayOfMonth.weekday % 7; // Sunday = 0, Monday = 1...
     final totalGridCells = leadingEmptyCount + daysInMonth;
 
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
     final isCurrentMonth = now.year == _selectedYear && now.month == _selectedMonth;
 
     return SafeBackScope(
@@ -447,7 +451,29 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           child: Container(color: AppColors.border, height: 1),
         ),
       ),
-      body: RefreshIndicator(
+      body: LoadGuard(
+        issue: appState.attendanceIssue(_selectedYear, _selectedMonth),
+        hasData: !wrongMonth && !outside,
+        retry: _loadAttendance,
+        child: appState.yearUnavailable
+          ? Center(child: Text('noActiveYear'.tr()))
+          : outside ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('outsideYear'.tr()),
+              if (appState.academicYears.isNotEmpty)
+                TextButton(onPressed: () {
+                  final active = appState.academicYears.single;
+                  final target = DateTime.utc(_selectedYear, _selectedMonth).isBefore(active.startDate)
+                      ? active.startDate : active.endDate;
+                  setState(() {
+                    _selectedYear = target.year;
+                    _selectedMonth = target.month;
+                  });
+                  _loadAttendance();
+                }, child: Text(appState.academicYears.single.name)),
+            ])) : wrongMonth ? Center(child: isLoading
+                ? const CircularProgressIndicator()
+                : IconButton(onPressed: _loadAttendance, icon: const Icon(Icons.refresh)))
+            : RefreshIndicator(
         onRefresh: _loadAttendance,
         color: AppColors.secondaryOrange,
         child: SingleChildScrollView(
@@ -554,7 +580,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   children: [
                     IconButton(
                       icon: const Icon(LucideIcons.chevronLeft, color: AppColors.textMain, size: 22),
-                      onPressed: isLoading ? null : _goToPreviousMonth,
+                      onPressed: isLoading || !appState.allowsMonth(_selectedYear, _selectedMonth - 1) ? null : _goToPreviousMonth,
                       tooltip: 'Previous Month',
                     ),
                     Row(
@@ -574,7 +600,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     ),
                     IconButton(
                       icon: const Icon(LucideIcons.chevronRight, color: AppColors.textMain, size: 22),
-                      onPressed: isLoading ? null : _goToNextMonth,
+                      onPressed: isLoading || !appState.allowsMonth(_selectedYear, _selectedMonth + 1) ? null : _goToNextMonth,
                       tooltip: 'Next Month',
                     ),
                   ],
@@ -683,6 +709,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           }
 
                           final dayNumber = idx - leadingEmptyCount + 1;
+                          if (!appState.allowsDay(_selectedYear, _selectedMonth, dayNumber)) {
+                            return const SizedBox.shrink();
+                          }
                           final dayKey = dayNumber.toString();
                           final dayData = attendance.calendar[dayKey];
                           final status = dayData?.status ?? '-';
@@ -886,6 +915,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             ],
           ),
         ),
+      ),
       ),
       ),
     );

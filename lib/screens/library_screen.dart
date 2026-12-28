@@ -23,6 +23,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool _showReturnedHistory = false;
   String _searchQuery = '';
   String? _loadedStudentId;
+  int _request = 0;
 
   @override
   void initState() {
@@ -39,9 +40,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> _loadBooks() async {
+    if (!mounted) return;
     final appState = Provider.of<AppState>(context, listen: false);
     final studentId = appState.currentChild.id;
-    if (studentId.isEmpty) return;
+    if (studentId.isEmpty || (_isLoading && _loadedStudentId == studentId)) return;
+    final request = ++_request;
+    final owner = appState.session;
+    bool current() => mounted && request == _request &&
+        owner == appState.session && studentId == appState.currentChild.id;
 
     setState(() {
       _isLoading = true;
@@ -51,16 +57,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     try {
       final res = await ApiService.get('/library/my-books?studentId=$studentId');
-      final list = res is List ? res : (res?['items'] as List? ?? []);
-      if (!mounted) return;
+      final list = res is Map ? res['items'] : res;
+      if (list is! List) throw const FormatException('Missing library list');
+      if (!current()) return;
       setState(() {
         _books = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
-        _error = e.toString();
+        _error = (e is ApiFailure && e.denied ? 'loadDenied' : 'loadFailed').tr();
         _isLoading = false;
       });
     }
@@ -79,6 +86,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final currentChild = appState.currentChild;
     if (_loadedStudentId != null && _loadedStudentId != currentChild.id) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadBooks());
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final query = _searchQuery.trim().toLowerCase();
@@ -125,7 +133,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           actions: [
             IconButton(
               icon: const Icon(LucideIcons.refreshCw, size: 20),
-              onPressed: _loadBooks,
+              onPressed: _isLoading ? null : _loadBooks,
             ),
           ],
         ),

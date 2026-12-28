@@ -24,11 +24,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final appState = Provider.of<AppState>(context, listen: false);
       if (appState.loggedIn && appState.currentChild.id.isNotEmpty) {
         appState.fetchLiveChildData(appState.currentChild.id);
       }
-      if (appState.holidays.isEmpty) {
+      if (appState.loggedIn && appState.holidays.isEmpty) {
         appState.fetchAcademicYearsAndHolidays(silent: true);
       }
     });
@@ -46,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final appState = Provider.of<AppState>(context, listen: false);
       if (appState.loggedIn) {
         debugPrint('[AppLifecycle] Resumed from background -> auto-syncing live parent data');
+        appState.fetchAcademicYearsAndHolidays(silent: true);
         appState.syncLiveData();
         NotificationNavigationService.syncTokenIfNeeded();
       }
@@ -298,14 +300,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: RefreshIndicator(
               color: AppColors.primaryTeal,
               onRefresh: () async {
-                await appState.fetchLiveProfile();
-                await appState.fetchLiveChildData(currentChild.id);
+                await Future.wait([
+                  appState.fetchAcademicYearsAndHolidays(silent: true),
+                  appState.syncLiveData(force: true),
+                ]);
               },
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
                 child: Column(
                   children: [
+                  if (appState.homeIssue != null)
+                    TextButton.icon(
+                      onPressed: appState.isLoadingLive ? null : () async {
+                        await Future.wait([
+                          appState.fetchAcademicYearsAndHolidays(silent: true),
+                          appState.syncLiveData(force: true),
+                        ]);
+                      },
+                      icon: const Icon(Icons.refresh),
+                      label: Text((appState.homeIssue == LoadIssue.denied
+                          ? 'loadDenied' : 'homeRefreshFailed').tr()),
+                    ),
                   // 1. Notice Board Minimal Hero Card (Option B)
                   Container(
                     decoration: BoxDecoration(

@@ -1,3 +1,5 @@
+import '../widgets/load_guard.dart';
+import '../services/media_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -53,6 +55,7 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final appState = Provider.of<AppState>(context, listen: false);
       appState.fetchNotices(appState.currentChild.id);
     });
@@ -67,7 +70,7 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && mounted && ModalRoute.isCurrentOf(context) == true) {
       final appState = Provider.of<AppState>(context, listen: false);
       appState.fetchNotices(appState.currentChild.id);
     }
@@ -75,7 +78,7 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
 
   Future<void> _loadNotices() async {
     final appState = Provider.of<AppState>(context, listen: false);
-    await appState.fetchNotices(appState.currentChild.id, forceFull: true);
+    await appState.syncChildBroadcasts(appState.currentChild.id, manual: true);
   }
 
   String _getFilterLabel(NoticeFilterType filter) {
@@ -377,9 +380,7 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
                                       const SizedBox(width: 4),
                                       Text(
                                         DateFormatter.formatDisplayDate(
-                                          notice.dateTime.millisecondsSinceEpoch > 0
-                                              ? notice.dateTime
-                                              : notice.date,
+                                          notice.date,
                                         ),
                                         style: const TextStyle(
                                           fontSize: 11,
@@ -482,7 +483,7 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
     return SafeBackScope(
       child: Scaffold(
         backgroundColor: AppColors.background,
-        body: Column(
+        body: appState.yearUnavailable ? Center(child: Text('noActiveYear'.tr())) : Column(
         children: [
           // Header (Compact, modern gradient container)
           Container(
@@ -689,10 +690,18 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
 
           // Notices List
           Expanded(
-            child: RefreshIndicator(
+            child: LoadGuard(
+              issue: appState.feedIssue,
+              hasData: appState.hasCommunicationFeed,
+              retry: _loadNotices,
+              child: RefreshIndicator(
               onRefresh: _loadNotices,
               color: AppColors.primaryTeal,
-              child: filteredNotices.isNotEmpty
+              child: !appState.hasCommunicationFeed
+                  ? Center(child: isLoading
+                      ? const CircularProgressIndicator()
+                      : TextButton(onPressed: _loadNotices, child: Text('feedRetry'.tr())))
+                  : filteredNotices.isNotEmpty
                   ? ListView.builder(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -758,6 +767,7 @@ class _NoticeScreenState extends State<NoticeScreen> with WidgetsBindingObserver
                       ],
                     ),
             ),
+            ),
           ),
         ],
       ),
@@ -773,17 +783,14 @@ class NoticeDetailScreen extends StatelessWidget {
 
   String _formatDate(Notice notice) {
     return DateFormatter.formatDisplayDate(
-      notice.dateTime.millisecondsSinceEpoch > 0 ? notice.dateTime : notice.date,
+      notice.date,
     );
   }
 
   Future<void> _openAttachment(BuildContext context, NoticeAttachment att) async {
-    final key = att.blobPath != null && att.blobPath!.isNotEmpty ? att.blobPath! : att.url;
     await AttachmentLocalStore.openAttachment(
       context: context,
-      key: key,
-      url: att.url,
-      dateStr: notice.publishedAt ?? notice.date,
+      access: context.read<AppState>().mediaAccess(MediaAsset.document(false, notice.id, att), gallery: false),
       originalFileName: att.name,
     );
   }
@@ -876,6 +883,10 @@ class NoticeDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    if (!state.notices.any((item) => item.id == notice.id)) {
+      return Scaffold(appBar: AppBar(), body: Center(child: Text('feedRetry'.tr())));
+    }
     final hasCta = notice.cta != null;
     final hasExternalUrl = notice.externalUrl != null && notice.externalUrl!.isNotEmpty;
 

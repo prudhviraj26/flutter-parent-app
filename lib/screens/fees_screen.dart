@@ -100,11 +100,14 @@ class _FeesScreenState extends State<FeesScreen> {
         );
   }
 
+  int? _revision;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final id = Provider.of<AppState>(context).currentChild.id;
-    if (id != _loadedStudentId) {
+    final state = Provider.of<AppState>(context);
+    final id = state.currentChild.id;
+    if (id != _loadedStudentId || _revision != state.yearRevision) {
+      _revision = state.yearRevision;
       _loadedStudentId = id;
       _selectedTab = 0;
       _yearId = null;
@@ -160,7 +163,7 @@ class _FeesScreenState extends State<FeesScreen> {
       }
       if (!active()) return;
       setState(() {
-        _error = 'feeLoadError'.tr();
+        _error = (e is ApiFailure && e.denied ? 'loadDenied' : 'feeLoadError').tr();
         _isLoading = false;
       });
     }
@@ -311,7 +314,7 @@ class _FeesScreenState extends State<FeesScreen> {
           actions: [
             IconButton(
               icon: const Icon(LucideIcons.refreshCw, size: 20),
-              onPressed: _loadFees,
+              onPressed: _isLoading ? null : _loadFees,
             ),
           ],
         ),

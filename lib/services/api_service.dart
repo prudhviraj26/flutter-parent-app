@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -8,7 +9,17 @@ import 'device_info_service.dart';
 
 class NetworkUnavailable implements Exception {
   @override
-  String toString() => 'Unable to connect to server. Please check your internet connection.';
+  String toString() =>
+      'Unable to connect to server. Please check your internet connection.';
+}
+
+class ApiFailure implements Exception {
+  final int status;
+  final String message;
+  const ApiFailure(this.status, this.message);
+  bool get denied => status == 401 || status == 403;
+  @override
+  String toString() => 'Exception: $message';
 }
 
 class ApiService {
@@ -28,10 +39,34 @@ class ApiService {
 
   static Completer<bool>? _refreshCompleter;
 
+  // A login or logout ends ownership of outstanding retries and token renewals.
+  static Object _session = Object();
+
+  static void _changeSession() {
+    _session = Object();
+    for (final client in _clients.toList()) {
+      if (_clients.remove(client)) client.close();
+    }
+    _refreshCompleter = null;
+  }
+
   // Save Tokens securely
-  static Future<void> saveTokens({required String accessToken, String? refreshToken}) async {
+  static Future<void> saveTokens({
+    required String accessToken,
+    String? refreshToken,
+  }) async {
+    _changeSession();
+    await _writeTokens(accessToken, refreshToken);
+  }
+
+  static Future<void> _writeTokens(
+    String accessToken,
+    String? refreshToken,
+  ) async {
+    final owner = _session;
     try {
       await _storage.write(key: _tokenKey, value: accessToken);
+      if (owner != _session) return;
       if (refreshToken != null && refreshToken.isNotEmpty) {
         await _storage.write(key: _refreshTokenKey, value: refreshToken);
       }
@@ -62,8 +97,11 @@ class ApiService {
 
   // Clear Tokens
   static Future<void> clearTokens() async {
+    _changeSession();
+    final owner = _session;
     try {
       await _storage.delete(key: _tokenKey);
+      if (owner != _session) return;
       await _storage.delete(key: _refreshTokenKey);
     } catch (e) {
       debugPrint('[ApiService] Keystore clearTokens error: $e');
@@ -79,36 +117,38 @@ class ApiService {
 
     final completer = Completer<bool>();
     _refreshCompleter = completer;
-
+    final owner = _session;
 
     try {
       final refreshToken = await getRefreshToken();
-      if (refreshToken == null || refreshToken.isEmpty) {
+      if (owner != _session || refreshToken == null || refreshToken.isEmpty) {
         if (!completer.isCompleted) completer.complete(false);
         return false;
       }
 
       final url = Uri.parse('$baseUrl/auth/refresh');
-      final res = await http.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'x-refresh-token': refreshToken,
-          'x-app-context': 'parent',
-        },
-        body: jsonEncode({
-          'refreshToken': refreshToken,
-          'app': 'parent',
-        }),
+      final res = await transfer(
+        const Duration(seconds: 12),
+        (client) => client.post(
+          url,
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'x-refresh-token': refreshToken,
+            'x-app-context': 'parent',
+          },
+          body: jsonEncode({'refreshToken': refreshToken, 'app': 'parent'}),
+        ),
       );
 
+      if (owner != _session) return false;
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final body = jsonDecode(res.body);
         if (body is Map<String, dynamic> && body['accessToken'] != null) {
           final newAccess = body['accessToken'] as String;
           final newRefresh = body['refreshToken'] as String? ?? refreshToken;
-          await saveTokens(accessToken: newAccess, refreshToken: newRefresh);
+          await _writeTokens(newAccess, newRefresh);
+          if (owner != _session) return false;
           debugPrint('Parent App silent token refresh succeeded');
           if (!completer.isCompleted) completer.complete(true);
           return true;
@@ -117,25 +157,32 @@ class ApiService {
         debugPrint('Parent App refresh rejected: ${res.statusCode}');
         try {
           final errBody = jsonDecode(res.body);
-          final msg = (errBody['message'] ?? errBody['error'] ?? '').toString().toLowerCase();
-          if (msg.contains('session expired or revoked') || msg.contains('invalid or expired refresh token')) {
+          final msg = (errBody['message'] ?? errBody['error'] ?? '')
+              .toString()
+              .toLowerCase();
+          if (msg.contains('session expired or revoked') ||
+              msg.contains('invalid or expired refresh token')) {
             await clearTokens();
           }
         } catch (_) {}
       }
     } catch (e) {
-      debugPrint('Parent App silent token refresh network issue (tokens kept): $e');
+      debugPrint(
+        'Parent App silent token refresh network issue (tokens kept): $e',
+      );
     } finally {
       if (!completer.isCompleted) {
         completer.complete(false);
       }
-      _refreshCompleter = null;
+      if (_refreshCompleter == completer) _refreshCompleter = null;
     }
     return false;
   }
 
   // Headers Helper
-  static Future<Map<String, String>> _getHeaders({bool requireAuth = true}) async {
+  static Future<Map<String, String>> _getHeaders({
+    bool requireAuth = true,
+  }) async {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
@@ -158,107 +205,129 @@ class ApiService {
     return headers;
   }
 
-  // GET Request with Auto-Token Refresh Retry
-  static Future<dynamic> get(String endpoint, {bool requireAuth = true, bool isRetry = false}) async {
-    final url = Uri.parse('$baseUrl$endpoint');
-    final headers = await _getHeaders(requireAuth: requireAuth);
+  static Future<dynamic> get(
+    String endpoint, {
+    bool requireAuth = true,
+    bool isRetry = false,
+  }) => _request('GET', endpoint, requireAuth, isRetry);
 
-    final http.Response response;
-    try {
-      response = await http.get(url, headers: headers);
-    } catch (e) {
-      throw NetworkUnavailable();
-    }
-
-    if (response.statusCode == 401 && requireAuth && !isRetry) {
-      final refreshed = await refreshTokenSilently();
-      if (refreshed) {
-        return await get(endpoint, requireAuth: requireAuth, isRetry: true);
-      }
-    }
-    return _processResponse(response);
-  }
-
-  // POST Request with Auto-Token Refresh Retry
   static Future<dynamic> post(
     String endpoint,
     Map<String, dynamic> body, {
     bool requireAuth = true,
     bool isRetry = false,
-  }) async {
-    final url = Uri.parse('$baseUrl$endpoint');
-    final headers = await _getHeaders(requireAuth: requireAuth);
+  }) => _request('POST', endpoint, requireAuth, isRetry, body);
 
-    final http.Response response;
-    try {
-      response = await http.post(
-        url,
-        headers: headers,
-        body: jsonEncode(body),
-      );
-    } catch (e) {
-      throw Exception('Unable to connect to server. Please check your internet connection.');
-    }
-
-    if (response.statusCode == 401 && requireAuth && !isRetry) {
-      final refreshed = await refreshTokenSilently();
-      if (refreshed) {
-        return await post(endpoint, body, requireAuth: requireAuth, isRetry: true);
-      }
-    }
-    return _processResponse(response);
-  }
-
-  // PATCH Request with Auto-Token Refresh Retry
   static Future<dynamic> patch(
     String endpoint,
     Map<String, dynamic> body, {
     bool requireAuth = true,
     bool isRetry = false,
-  }) async {
-    final url = Uri.parse('$baseUrl$endpoint');
-    final headers = await _getHeaders(requireAuth: requireAuth);
+  }) => _request('PATCH', endpoint, requireAuth, isRetry, body);
 
-    final http.Response response;
-    try {
-      response = await http.patch(
-        url,
-        headers: headers,
-        body: jsonEncode(body),
-      );
-    } catch (e) {
-      throw Exception('Unable to connect to server. Please check your internet connection.');
-    }
-
-    if (response.statusCode == 401 && requireAuth && !isRetry) {
-      final refreshed = await refreshTokenSilently();
-      if (refreshed) {
-        return await patch(endpoint, body, requireAuth: requireAuth, isRetry: true);
-      }
-    }
-    return _processResponse(response);
-  }
-
-  // DELETE Request with Auto-Token Refresh Retry
   static Future<dynamic> delete(
     String endpoint, {
     bool requireAuth = true,
     bool isRetry = false,
-  }) async {
-    final url = Uri.parse('$baseUrl$endpoint');
-    final headers = await _getHeaders(requireAuth: requireAuth);
+  }) => _request('DELETE', endpoint, requireAuth, isRetry);
 
+  static final _clients = <http.Client>{};
+
+  // Bound the whole transfer, including reading the response body. Closing
+  // the dedicated client also stops socket work after a timeout on mobile.
+  static Future<http.Response> transfer(
+    Duration limit,
+    Future<http.Response> Function(http.Client) send,
+  ) async {
+    final client = http.Client();
+    _clients.add(client);
     try {
-      final response = await http.delete(url, headers: headers);
-      if (response.statusCode == 401 && requireAuth && !isRetry) {
-        final refreshed = await refreshTokenSilently();
-        if (refreshed) {
-          return await delete(endpoint, requireAuth: requireAuth, isRetry: true);
+      return await send(client).timeout(limit);
+    } on TimeoutException {
+      throw NetworkUnavailable();
+    } on IOException {
+      throw NetworkUnavailable();
+    } on http.ClientException {
+      throw NetworkUnavailable();
+    } finally {
+      if (_clients.remove(client)) client.close();
+    }
+  }
+
+  static Future<dynamic> _request(
+    String method,
+    String endpoint,
+    bool requireAuth,
+    bool isRetry, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final url = Uri.parse('$baseUrl$endpoint');
+    final owner = _session;
+    final encoded = body == null ? null : jsonEncode(body);
+    final read = method == 'GET';
+    final large =
+        url.path.endsWith('/broadcasts') || url.path.endsWith('/gallery');
+    final limit = Duration(
+      seconds: !read
+          ? 30
+          : large
+          ? 45
+          : 20,
+    );
+    // Polling already has a retry cadence. Avoid replaying downloads, large
+    // feeds, authentication, mutations or requests with server-directed waits.
+    final transientRetry =
+        read &&
+        !isRetry &&
+        const {
+          'me',
+          'academic-years',
+          'holidays',
+          'attendance',
+          'events',
+          'health',
+          'teachers',
+          'exam-results',
+          'fees',
+          'my-books',
+        }.contains(url.pathSegments.last);
+    var renewed = isRetry;
+    var retried = false;
+    while (true) {
+      final headers = await _getHeaders(requireAuth: requireAuth);
+      if (owner != _session) throw StateError('Session ended');
+      final response = await transfer(limit, (client) {
+        switch (method) {
+          case 'GET':
+            return client.get(url, headers: headers);
+          case 'POST':
+            return client.post(url, headers: headers, body: encoded);
+          case 'PATCH':
+            return client.patch(url, headers: headers, body: encoded);
+          case 'DELETE':
+            return client.delete(url, headers: headers);
+          default:
+            throw UnsupportedError(method);
         }
+      });
+      if (owner != _session) throw StateError('Session ended');
+      if (response.statusCode == 401 && requireAuth && !renewed) {
+        renewed = true;
+        if (await refreshTokenSilently() && owner == _session) continue;
+      }
+      if (transientRetry &&
+          !retried &&
+          !renewed &&
+          const {502, 503, 504}.contains(response.statusCode) &&
+          !response.headers.containsKey('retry-after')) {
+        retried = true;
+        await Future<void>.delayed(
+          Duration(milliseconds: 400 + Random().nextInt(401)),
+        );
+        if (owner != _session) throw StateError('Session ended');
+        continue;
       }
       return _processResponse(response);
-    } catch (e) {
-      throw Exception('Network error: $e');
     }
   }
 
@@ -279,9 +348,15 @@ class ApiService {
     } else {
       String errorMessage = 'An error occurred';
       if (jsonBody is Map<String, dynamic>) {
-        errorMessage = jsonBody['message']?.toString() ?? jsonBody['error']?.toString() ?? errorMessage;
+        errorMessage =
+            jsonBody['message']?.toString() ??
+            jsonBody['error']?.toString() ??
+            errorMessage;
       }
-      throw Exception(errorMessage);
+      throw ApiFailure(
+        statusCode,
+        statusCode >= 500 ? 'Service temporarily unavailable.' : errorMessage,
+      );
     }
   }
 
@@ -304,9 +379,7 @@ class ApiService {
     String? deviceToken,
   }) async {
     try {
-      final payload = <String, dynamic>{
-        'consents': consents,
-      };
+      final payload = <String, dynamic>{'consents': consents};
       if (deviceUuid != null) payload['deviceUuid'] = deviceUuid;
       if (deviceToken != null) payload['deviceToken'] = deviceToken;
 
@@ -337,7 +410,9 @@ class ApiService {
       };
       if (deviceUuid != null) payload['deviceUuid'] = deviceUuid;
       if (deviceModel != null) payload['deviceModel'] = deviceModel;
-      if (deviceManufacturer != null) payload['deviceManufacturer'] = deviceManufacturer;
+      if (deviceManufacturer != null) {
+        payload['deviceManufacturer'] = deviceManufacturer;
+      }
       if (osVersion != null) payload['osVersion'] = osVersion;
       if (appVersion != null) payload['appVersion'] = appVersion;
       if (locale != null) payload['locale'] = locale;
@@ -353,7 +428,9 @@ class ApiService {
 
   static Future<bool> removeDeviceToken(String deviceToken) async {
     try {
-      await post('/communication/device-token/remove', {'deviceToken': deviceToken}, requireAuth: true);
+      await post('/communication/device-token/remove', {
+        'deviceToken': deviceToken,
+      }, requireAuth: true);
       return true;
     } catch (e) {
       debugPrint('[ApiService] Failed to remove device token: $e');
@@ -371,6 +448,7 @@ class ApiService {
   }) async {
     try {
       final url = Uri.parse('$baseUrl$endpoint');
+      final owner = _session;
       final request = http.MultipartRequest('POST', url);
 
       if (requireAuth) {
@@ -382,15 +460,27 @@ class ApiService {
 
       final filename = file.path.split(Platform.pathSeparator).last;
       request.files.add(
-        await http.MultipartFile.fromPath(fieldName, file.path, filename: filename),
+        await http.MultipartFile.fromPath(
+          fieldName,
+          file.path,
+          filename: filename,
+        ),
       );
 
-      final streamedResponse = await request.send();
-      final response = await http.Response.fromStream(streamedResponse);
+      if (requireAuth && owner != _session) throw StateError('Session ended');
+      final response = await transfer(const Duration(seconds: 60), (
+        client,
+      ) async {
+        return http.Response.fromStream(await client.send(request));
+      });
+      if (owner != _session) return null;
 
-      if (response.statusCode == 401 && !isRetry) {
+      if (owner == _session &&
+          response.statusCode == 401 &&
+          requireAuth &&
+          !isRetry) {
         final renewed = await refreshTokenSilently();
-        if (renewed) {
+        if (renewed && owner == _session) {
           return await uploadMultipart(
             endpoint,
             file: file,

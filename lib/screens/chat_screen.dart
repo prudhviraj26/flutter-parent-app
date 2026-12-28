@@ -1,3 +1,4 @@
+import '../widgets/load_guard.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +19,10 @@ class TalkToTeacherScreen extends StatefulWidget {
   State<TalkToTeacherScreen> createState() => _TalkToTeacherScreenState();
 }
 
+bool _canPoll(BuildContext context) =>
+    WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+    ModalRoute.isCurrentOf(context) == true;
+
 class _TalkToTeacherScreenState extends State<TalkToTeacherScreen> {
   String _activeFilter = 'all'; // 'all' or 'unread'
   Timer? _threadListTimer;
@@ -26,12 +31,13 @@ class _TalkToTeacherScreenState extends State<TalkToTeacherScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final appState = Provider.of<AppState>(context, listen: false);
       appState.fetchChatForActiveChild();
     });
     // Auto-refresh conversation list every 8 seconds while screen is open
     _threadListTimer = Timer.periodic(const Duration(seconds: 8), (_) {
-      if (mounted) {
+      if (mounted && _canPoll(context)) {
         final appState = Provider.of<AppState>(context, listen: false);
         appState.fetchChatForActiveChild();
       }
@@ -90,7 +96,11 @@ class _TalkToTeacherScreenState extends State<TalkToTeacherScreen> {
           child: Container(color: AppColors.border, height: 1),
         ),
       ),
-      body: Column(
+      body: LoadGuard(
+        issue: appState.chatIssue,
+        hasData: allTeachers.isNotEmpty,
+        retry: appState.fetchChatForActiveChild,
+        child: Column(
         children: [
           // Filter Chips: All & Unread
           Container(
@@ -133,7 +143,7 @@ class _TalkToTeacherScreenState extends State<TalkToTeacherScreen> {
               child: filteredTeachers.isEmpty
                   ? Center(
                       child: Text(
-                        _activeFilter == 'unread'
+                        appState.yearUnavailable ? 'noActiveYear'.tr() : _activeFilter == 'unread'
                             ? 'No unread conversations'
                             : 'noTeachersAssigned'.tr(),
                         style: const TextStyle(color: AppColors.textMuted, fontSize: 14),
@@ -144,6 +154,7 @@ class _TalkToTeacherScreenState extends State<TalkToTeacherScreen> {
                       itemCount: filteredTeachers.length,
                       itemBuilder: (context, idx) {
                         final teacher = filteredTeachers[idx];
+                        final studentId = appState.currentChild.id;
                         final hasUnread = teacher.unreadCount > 0 || teacher.unread;
 
                         return Card(
@@ -162,7 +173,7 @@ class _TalkToTeacherScreenState extends State<TalkToTeacherScreen> {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) => TeacherChatScreen(teacher: teacher),
+                                  builder: (context) => TeacherChatScreen(teacher: teacher, studentId: studentId),
                                 ),
                               ).then((_) {
                                 // Auto refresh on pop
@@ -320,6 +331,7 @@ class _TalkToTeacherScreenState extends State<TalkToTeacherScreen> {
           ),
         ],
       ),
+      ),
         bottomNavigationBar: const BottomNav(active: 'teacher'),
       ),
     );
@@ -399,7 +411,8 @@ class _TalkToTeacherScreenState extends State<TalkToTeacherScreen> {
 class TeacherChatScreen extends StatefulWidget {
   final Teacher teacher;
 
-  const TeacherChatScreen({super.key, required this.teacher});
+  final String studentId;
+  const TeacherChatScreen({super.key, required this.teacher, required this.studentId});
 
   @override
   State<TeacherChatScreen> createState() => _TeacherChatScreenState();
@@ -411,21 +424,25 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
   final FocusNode _focusNode = FocusNode();
   Timer? _smartPollTimer;
   int _charCount = 0;
-  AppState? _appState;
+  late final AppState _appState;
+  final _routeToken = Object();
+  late final Object _owner;
+  late final int _revision;
+  bool get _selected => _revision == _appState.yearRevision && _appState.session == _owner &&
+      _appState.currentChild.id == widget.studentId;
   double _previousBottomInset = 0.0;
   bool _showScrollToBottom = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _appState = Provider.of<AppState>(context, listen: false);
-  }
-
-  @override
   void initState() {
     super.initState();
+    _appState = Provider.of<AppState>(context, listen: false);
+    _owner = _appState.session;
+    _revision = _appState.yearRevision;
     WidgetsBinding.instance.addObserver(this);
     // Track active chat thread & teacher to suppress duplicate foreground push notifications
+    NotificationNavigationService.activeChatRoute = _routeToken;
+    NotificationNavigationService.activeChatStudentId = widget.studentId;
     NotificationNavigationService.activeTeacherId = widget.teacher.id;
     NotificationNavigationService.activeChatThreadId = widget.teacher.threadId ?? widget.teacher.id;
 
@@ -434,7 +451,7 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
 
     // Mark conversation read on enter
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !_selected) return;
       final appState = Provider.of<AppState>(context, listen: false);
       appState.markTeacherChatRead(widget.teacher.id);
       if (widget.teacher.messages.isEmpty) {
@@ -451,7 +468,7 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
 
     // Start adaptive smart polling (every 3 seconds)
     _smartPollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (mounted) {
+      if (mounted && _selected && _canPoll(context)) {
         final appState = Provider.of<AppState>(context, listen: false);
         appState.pollChatDelta(widget.teacher.id);
       }
@@ -479,14 +496,19 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    NotificationNavigationService.activeChatThreadId = null;
-    NotificationNavigationService.activeTeacherId = null;
+    if (NotificationNavigationService.activeChatRoute == _routeToken) {
+      NotificationNavigationService.activeChatRoute = null;
+      NotificationNavigationService.activeChatStudentId = null;
+      NotificationNavigationService.activeChatThreadId = null;
+      NotificationNavigationService.activeTeacherId = null;
+      if (_selected) _appState.markTeacherChatRead(widget.teacher.id);
+    }
     _smartPollTimer?.cancel();
     _scrollController.removeListener(_onScrollChanged);
     _msgController.dispose();
     _scrollController.dispose();
     _focusNode.dispose();
-    _appState?.markTeacherChatRead(widget.teacher.id);
+
     super.dispose();
   }
 
@@ -532,6 +554,7 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
     }
 
     final appState = Provider.of<AppState>(context, listen: false);
+    if (!_selected) return;
     appState.addParentMessage(widget.teacher.id, text);
     
     _msgController.clear();
@@ -555,6 +578,7 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
             onPressed: () {
               Navigator.pop(ctx);
               final appState = Provider.of<AppState>(context, listen: false);
+              if (!_selected) return;
               appState.deleteParentMessage(widget.teacher.id, message.id);
             },
             child: const Text('Delete', style: TextStyle(color: Colors.red)),
@@ -567,6 +591,9 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
   @override
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
+    if (!_selected) {
+      return Scaffold(appBar: AppBar(), body: Center(child: Text('yearChanged'.tr())));
+    }
     final activeTeachers = appState.teachers;
     final activeTeacher = activeTeachers.firstWhere(
       (t) => t.matches(widget.teacher.id) ||
@@ -604,7 +631,11 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
           child: Container(color: AppColors.border, height: 1),
         ),
       ),
-      body: Column(
+      body: LoadGuard(
+        issue: appState.chatIssue,
+        hasData: messages.isNotEmpty,
+        retry: appState.fetchChatForActiveChild,
+        child: Column(
         children: [
           // Dynamic School Working Hours Disclaimer Banner
           Container(
@@ -742,6 +773,8 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
                                       height: 1.3,
                                     ),
                                   ),
+                                if (isMe && message.status == 'unconfirmed')
+                                  Text('sendUnconfirmed'.tr(), style: const TextStyle(fontSize: 12, color: Colors.white)),
                                 const SizedBox(height: 4),
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -896,10 +929,15 @@ class _TeacherChatScreenState extends State<TeacherChatScreen> with WidgetsBindi
           ),
         ],
       ),
+      ),
     );
   }
 
   Widget _buildWhatsAppStatusIcon(String status) {
+    if (status == 'unconfirmed') {
+      return Tooltip(message: 'sendUnconfirmed'.tr(),
+          child: const Icon(Icons.error_outline, size: 16, color: Colors.white));
+    }
     if (status == 'sending') {
       return const Icon(LucideIcons.clock, size: 11, color: Colors.white70);
     } else if (status == 'sent') {

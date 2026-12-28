@@ -1,3 +1,4 @@
+import '../widgets/load_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -157,6 +158,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _loadHolidays();
     });
   }
@@ -183,13 +185,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
     final isLoading = appState.isHolidaysLoading;
 
     // Current active academic year item
-    AcademicYearItem? selectedYear;
-    if (academicYears.isNotEmpty) {
-      selectedYear = academicYears.firstWhere(
-        (y) => y.isCurrent,
-        orElse: () => academicYears.first,
-      );
-    }
+    final selectedYear = academicYears.where((y) => y.id == selectedYearId).firstOrNull;
 
     // 1. Filter holidays strictly within the school's configured academic year start and end dates
     List<Holiday> activeHolidays = holidays;
@@ -294,7 +290,11 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
           child: Container(color: const Color(0xFFE2E8F0), height: 1),
         ),
       ),
-      body: RefreshIndicator(
+      body: LoadGuard(
+        issue: appState.holidayIssue,
+        hasData: holidays.isNotEmpty,
+        retry: () => appState.fetchAcademicYearsAndHolidays(),
+        child: RefreshIndicator(
         onRefresh: () async {
           await appState.fetchAcademicYearsAndHolidays(
             yearId: selectedYearId,
@@ -322,6 +322,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                   ? const Center(
                       child: CircularProgressIndicator(color: AppColors.primaryTeal),
                     )
+                  : selectedYear == null ? Center(child: Text('noActiveYear'.tr()))
                   : (activeMonthEntries.isEmpty && pastMonthEntries.isEmpty)
                       ? _buildEmptyState()
                       : ListView.builder(
@@ -363,6 +364,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
             ),
           ],
         ),
+      ),
       ),
       ),
     );
@@ -410,7 +412,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  'Year: ${selectedYear?.name ?? '2026-27'}',
+                  selectedYear?.name ?? 'noActiveYear'.tr(),
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.bold,

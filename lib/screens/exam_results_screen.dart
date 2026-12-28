@@ -1,3 +1,4 @@
+import '../services/api_service.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -20,12 +21,18 @@ class ExamResultsScreen extends StatefulWidget {
 class _ExamResultsScreenState extends State<ExamResultsScreen> {
   String? _year;
   String? _student;
-  final _results = GlobalKey<_PublishedResultsState>();
+  int? _revision;
+  var _results = GlobalKey<_PublishedResultsState>();
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final child = state.currentChild;
+    if (_revision != state.yearRevision) {
+      _revision = state.yearRevision;
+      _results = GlobalKey<_PublishedResultsState>();
+      _year = null;
+    }
     final enabled =
         state.examinationsEnabled &&
         state.children.any((c) => c.id == child.id);
@@ -84,7 +91,7 @@ class _ExamResultsScreenState extends State<ExamResultsScreen> {
               ),
           ],
         ),
-        body: !enabled
+        body: state.yearUnavailable ? Center(child: Text('noActiveYear'.tr())) : !enabled
             ? Center(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
@@ -129,7 +136,7 @@ class PublishedResults extends StatefulWidget {
 
 class _PublishedResultsState extends State<PublishedResults> {
   List<Marksheet> sheets = [];
-  bool loading = true, failed = false;
+  bool loading = true, failed = false, denied = false;
   int request = 0;
 
   @override
@@ -146,7 +153,21 @@ class _PublishedResultsState extends State<PublishedResults> {
     }
   }
 
+  Future<void>? _pending;
+  String? _pendingStudent;
+
   Future<void> refresh() async {
+    if (_pendingStudent == widget.studentId && _pending != null) return _pending!;
+    _pendingStudent = widget.studentId;
+    final pending = _pending = _fetch();
+    try {
+      await pending;
+    } finally {
+      if (_pending == pending) _pending = null;
+    }
+  }
+
+  Future<void> _fetch() async {
     final current = ++request;
     setState(() {
       loading = true;
@@ -161,10 +182,11 @@ class _PublishedResultsState extends State<PublishedResults> {
         loading = false;
       });
       widget.onYear?.call(results.year);
-    } catch (_) {
+    } catch (e) {
       if (!mounted || current != request) return;
       setState(() {
         loading = false;
+        denied = e is ApiFailure && e.denied;
         failed = true;
       });
     }
@@ -189,7 +211,7 @@ class _PublishedResultsState extends State<PublishedResults> {
             TextButton.icon(
               onPressed: refresh,
               icon: const Icon(Icons.refresh),
-              label: Text(t('resultRetry')),
+              label: Text(t(denied ? 'loadDenied' : 'resultRetry')),
             )
           else if (sheets.isEmpty)
             Padding(

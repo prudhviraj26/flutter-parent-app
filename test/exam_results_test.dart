@@ -10,6 +10,15 @@ import 'package:school_parent_app/services/parent_api_service.dart';
 
 class ExamFamily extends ChangeNotifier implements AppState {
   @override
+  int yearRevision = 0;
+  @override
+  bool yearUnavailable = false;
+  void rollover() {
+    yearRevision++;
+    notifyListeners();
+  }
+
+  @override
   bool get examinationsEnabled => true;
   @override
   final children = [
@@ -89,6 +98,35 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('late exam results cannot overwrite the new academic year', (
+    tester,
+  ) async {
+    final family = ExamFamily();
+    final gate = Completer<void>();
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: family,
+        child: MaterialApp(
+          home: ExamResultsScreen(
+            load: (_) async {
+              if (family.yearRevision == 0) {
+                await gate.future;
+                return (year: '2026-27', results: [sheet('Old')]);
+              }
+              return (year: '2027-28', results: [sheet('New')]);
+            },
+          ),
+        ),
+      ),
+    );
+    family.rollover();
+    await tester.pumpAndSettle();
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Old'), findsNothing);
+    expect(find.text('New'), findsOneWidget);
+  });
 
   testWidgets('header alone shows selected child and refreshes results', (
     tester,

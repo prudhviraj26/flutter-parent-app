@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
-import 'package:http/http.dart' as http;
+import 'api_service.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/fee_schedule.dart';
@@ -212,9 +212,10 @@ class ReceiptStore {
   }
 
   static Future<List<int>> fetchPdf(String url) async {
-    final response = await http
-        .get(Uri.parse(url))
-        .timeout(const Duration(seconds: 30));
+    final response = await ApiService.transfer(
+      const Duration(seconds: 30),
+      (client) => client.get(Uri.parse(url)),
+    );
     if (response.statusCode != 200) {
       throw const HttpException('Download failed');
     }

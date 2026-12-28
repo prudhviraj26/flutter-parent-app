@@ -1,3 +1,5 @@
+import '../widgets/load_guard.dart';
+import '../services/media_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -30,6 +32,7 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final appState = Provider.of<AppState>(context, listen: false);
       if (appState.currentChild.id.isNotEmpty) {
         appState.fetchClassUpdates(appState.currentChild.id);
@@ -46,7 +49,7 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && mounted && ModalRoute.isCurrentOf(context) == true) {
       final appState = Provider.of<AppState>(context, listen: false);
       if (appState.currentChild.id.isNotEmpty) {
         appState.fetchClassUpdates(appState.currentChild.id);
@@ -73,7 +76,7 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
   Future<void> _loadUpdates() async {
     final appState = Provider.of<AppState>(context, listen: false);
     if (appState.currentChild.id.isNotEmpty) {
-      await appState.fetchClassUpdates(appState.currentChild.id, forceFull: true);
+      await appState.syncChildBroadcasts(appState.currentChild.id, manual: true);
     }
   }
 
@@ -375,9 +378,7 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
                                       const SizedBox(width: 4),
                                       Text(
                                         DateFormatter.formatDisplayDate(
-                                          update.dateTime.millisecondsSinceEpoch > 0
-                                              ? update.dateTime
-                                              : update.date,
+                                          update.date,
                                         ),
                                         style: const TextStyle(
                                           fontSize: 11,
@@ -454,7 +455,7 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
     return SafeBackScope(
       child: Scaffold(
         backgroundColor: AppColors.background,
-        body: Column(
+        body: appState.yearUnavailable ? Center(child: Text('noActiveYear'.tr())) : Column(
         children: [
           // Header (Compact, modern gradient container)
           Container(
@@ -661,10 +662,18 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
 
           // Updates List
           Expanded(
-            child: RefreshIndicator(
+            child: LoadGuard(
+              issue: appState.feedIssue,
+              hasData: appState.hasCommunicationFeed,
+              retry: _loadUpdates,
+              child: RefreshIndicator(
               onRefresh: _loadUpdates,
               color: AppColors.primaryTeal,
-              child: filteredUpdates.isNotEmpty
+              child: !appState.hasCommunicationFeed
+                  ? Center(child: isLoading
+                      ? const CircularProgressIndicator()
+                      : TextButton(onPressed: _loadUpdates, child: Text('feedRetry'.tr())))
+                  : filteredUpdates.isNotEmpty
                   ? ListView.builder(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -730,6 +739,7 @@ class _ClassUpdateScreenState extends State<ClassUpdateScreen> with WidgetsBindi
                       ],
                     ),
             ),
+            ),
           ),
         ],
       ),
@@ -744,18 +754,19 @@ class ClassUpdateDetailScreen extends StatelessWidget {
   const ClassUpdateDetailScreen({super.key, required this.update});
 
   Future<void> _openAttachment(BuildContext context, NoticeAttachment att) async {
-    final key = att.blobPath != null && att.blobPath!.isNotEmpty ? att.blobPath! : att.url;
     await AttachmentLocalStore.openAttachment(
       context: context,
-      key: key,
-      url: att.url,
-      dateStr: update.publishedAt ?? update.date,
+      access: context.read<AppState>().mediaAccess(MediaAsset.document(true, update.id, att), gallery: false),
       originalFileName: att.name,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    if (!state.classUpdates.any((item) => item.id == update.id)) {
+      return Scaffold(appBar: AppBar(), body: Center(child: Text('feedRetry'.tr())));
+    }
     final isHomework = update.isHomework;
     final themeColor = isHomework ? AppColors.secondaryOrange : AppColors.primaryTeal;
     final typeLabel = isHomework ? 'homeWork'.tr() : 'classWork'.tr();
@@ -870,9 +881,7 @@ class ClassUpdateDetailScreen extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         DateFormatter.formatDisplayDate(
-                          update.dateTime.millisecondsSinceEpoch > 0
-                              ? update.dateTime
-                              : update.date,
+                          update.date,
                         ),
                         style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
                       ),

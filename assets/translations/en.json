@@ -1,4 +1,13 @@
 {
+  "homeRefreshFailed": "Some information couldn’t be updated. Tap to retry.",
+  "loadFailed": "Couldn’t load data. Tap to retry.",
+  "loadStale": "Couldn’t refresh. Showing saved data. Tap to retry.",
+  "loadDenied": "Access unavailable. Tap to check again.",
+  "sendUnconfirmed": "Delivery unconfirmed. Check the conversation before sending again.",
+  "noActiveYear": "No active academic year is available.",
+  "outsideYear": "This month is outside the active academic year.",
+  "yearChanged": "The academic year changed. Please reopen this screen.",
+  "feedRetry": "Couldn’t load posts. Tap to retry.",
   "payConfirmed": "Confirmed",
   "payPending": "Pending Clearance",
   "payCancelled": "Cancelled",

@@ -196,6 +196,9 @@ class Teacher {
   int unreadCount;
   bool unread;
   final List<Message> messages;
+  // Only server reads can advance this position. A send acknowledgement can
+  // arrive before earlier incoming messages have been polled.
+  ({String time, String id, DateTime observed})? chatThrough;
 
   Teacher({
     required this.id,
@@ -411,21 +414,10 @@ class Notice {
   });
 
   factory Notice.fromJson(Map<String, dynamic> json) {
-    String formattedDate = (json['date'] ?? '').toString();
-    String formattedTime = (json['time'] ?? '').toString();
-    final pubAt = json['publishedAt']?.toString() ?? json['createdAt']?.toString();
-
-    if (pubAt != null && pubAt.isNotEmpty) {
-      try {
-        final dt = DateTime.parse(pubAt).toLocal();
-        formattedDate = DateFormat('yyyy-MM-dd').format(dt);
-        formattedTime = DateFormat('hh:mm a').format(dt);
-      } catch (_) {}
-    }
-
-    if (formattedDate.isEmpty) {
-      formattedDate = 'Recent';
-    }
+    // The server supplies school-calendar labels. Keep the instant for sorting.
+    final formattedDate = (json['date'] ?? '').toString();
+    final formattedTime = (json['time'] ?? '').toString();
+    final pubAt = json['publishedAt']?.toString();
 
     List<NoticeAttachment> parsedAttachments = [];
     if (json['attachments'] is List) {
@@ -495,7 +487,7 @@ class Notice {
   DateTime get dateTime {
     if (publishedAt != null && publishedAt!.isNotEmpty) {
       try {
-        return DateTime.parse(publishedAt!).toLocal();
+        return DateTime.parse(publishedAt!);
       } catch (_) {}
     }
     if (date.isNotEmpty && date != 'Recent') {
@@ -584,7 +576,7 @@ class ClassUpdate {
   DateTime get dateTime {
     if (publishedAt != null && publishedAt!.isNotEmpty) {
       try {
-        return DateTime.parse(publishedAt!).toLocal();
+        return DateTime.parse(publishedAt!);
       } catch (_) {}
     }
     if (date.isNotEmpty) {
@@ -611,17 +603,10 @@ class ClassUpdate {
       }
     }
 
-    String formattedDate = (json['date'] ?? '').toString();
-    String formattedTime = (json['time'] ?? '').toString();
-    final pubAt = json['publishedAt']?.toString() ?? json['createdAt']?.toString();
-
-    if (pubAt != null && pubAt.isNotEmpty) {
-      try {
-        final dt = DateTime.parse(pubAt).toLocal();
-        formattedDate = DateFormat('yyyy-MM-dd').format(dt);
-        formattedTime = DateFormat('hh:mm a').format(dt);
-      } catch (_) {}
-    }
+    // The server supplies school-calendar labels. Keep the instant for sorting.
+    final formattedDate = (json['date'] ?? '').toString();
+    final formattedTime = (json['time'] ?? '').toString();
+    final pubAt = json['publishedAt']?.toString();
 
     return ClassUpdate(
       id: (json['id'] ?? '').toString(),

@@ -32,12 +32,13 @@ void main() {
     String child = 'a',
     bool offline = false,
     FeeRow? period,
+    FeeRow? transaction,
   }) => store.obtain(
     parent: 'p',
     student: child,
     school: 's',
     year: period ?? year,
-    payment: payment,
+    payment: transaction ?? payment,
     active: () => true,
     fetch: offline
         ? null
@@ -46,6 +47,22 @@ void main() {
             return ascii.encode('%PDF-1.4\n%%EOF');
           },
   );
+  test('reissued cleared receipt requires a new download', () async {
+    final old = await get();
+    final replacement = {...payment, 'receiptId': 'reissued'};
+    store.sync('p', {
+      'studentId': 'a',
+      'schoolId': 's',
+      'currentAcademicYear': year,
+      'recentTransactions': [
+        {...payment, 'status': 'cancelled'},
+        replacement,
+      ],
+    });
+    expect(File(old).existsSync(), isFalse);
+    expect(await get(transaction: replacement), isNot(old));
+    expect(downloads, 2);
+  });
   test('pending, bounced and cancelled never allow downloads', () {
     for (final mode in ['cheque', 'dd']) {
       expect(

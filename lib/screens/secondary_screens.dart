@@ -1,3 +1,5 @@
+import '../widgets/load_guard.dart';
+import '../services/media_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -34,7 +36,11 @@ class MyTeachersScreen extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: ListView.builder(
+      body: LoadGuard(
+        issue: appState.teachersIssue,
+        hasData: list.isNotEmpty,
+        retry: () => appState.fetchLiveChildData(appState.currentChild.id, force: true),
+        child: appState.yearUnavailable ? Center(child: Text('noActiveYear'.tr())) : ListView.builder(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         itemCount: list.length,
         itemBuilder: (context, idx) {
@@ -65,6 +71,7 @@ class MyTeachersScreen extends StatelessWidget {
             ),
           );
         },
+      ),
       ),
     );
   }
@@ -114,7 +121,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadGallery();
+      if (mounted) _loadGallery();
     });
   }
 
@@ -188,7 +195,11 @@ class _GalleryScreenState extends State<GalleryScreen> {
           child: Container(color: AppColors.border, height: 1),
         ),
       ),
-      body: RefreshIndicator(
+      body: LoadGuard(
+        issue: appState.galleryIssue,
+        hasData: allAlbums.isNotEmpty,
+        retry: _loadGallery,
+        child: appState.yearUnavailable ? Center(child: Text('noActiveYear'.tr())) : RefreshIndicator(
         onRefresh: _loadGallery,
         color: AppColors.secondaryOrange,
         child: CustomScrollView(
@@ -613,6 +624,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -625,7 +637,8 @@ class AlbumDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveAlbum = album ?? (ModalRoute.of(context)!.settings.arguments as Album?);
+    final requested = album ?? (ModalRoute.of(context)!.settings.arguments as Album?);
+    final effectiveAlbum = context.watch<AppState>().albums.where((a) => a.id == requested?.id).firstOrNull;
 
     if (effectiveAlbum == null) {
       return Scaffold(
@@ -831,7 +844,10 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
                       ),
                       GestureDetector(
                         onTap: () async {
-                          final uri = Uri.parse(photo.url);
+                          final access = context.read<AppState>().mediaAccess(MediaAsset.image(photo.id, photo.url), gallery: true);
+                          final url = access?.resolve()?.url;
+                          if (url == null) return;
+                          final uri = Uri.parse(url);
                           if (await canLaunchUrl(uri)) {
                             await launchUrl(uri, mode: LaunchMode.externalApplication);
                           }
@@ -997,14 +1013,13 @@ class _EventsScreenState extends State<EventsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadEvents();
+      if (mounted) _loadEvents(automatic: true);
     });
   }
 
-  Future<void> _loadEvents() async {
+  Future<void> _loadEvents({bool automatic = false}) async {
     final appState = Provider.of<AppState>(context, listen: false);
-    await appState.fetchEvents(appState.currentChild.id);
-    if (mounted) setState(() {});
+    await appState.fetchEvents(appState.currentChild.id, automatic: automatic);
   }
 
   Color _getCategoryBg(String cat) {
@@ -1464,7 +1479,11 @@ class _EventsScreenState extends State<EventsScreen> {
           child: Container(color: AppColors.border, height: 1),
         ),
       ),
-      body: RefreshIndicator(
+      body: LoadGuard(
+        issue: appState.eventsIssue,
+        hasData: allEvents.isNotEmpty,
+        retry: _loadEvents,
+        child: appState.yearUnavailable ? Center(child: Text('noActiveYear'.tr())) : RefreshIndicator(
         onRefresh: _loadEvents,
         color: AppColors.primaryTeal,
         child: SingleChildScrollView(
@@ -1755,6 +1774,7 @@ class _EventsScreenState extends State<EventsScreen> {
         ),
       ),
       ),
+      ),
     );
   }
 }
@@ -1791,7 +1811,8 @@ class EventDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final event = ModalRoute.of(context)!.settings.arguments as Event?;
+    final requested = ModalRoute.of(context)!.settings.arguments as Event?;
+    final event = context.watch<AppState>().events.where((e) => e.id == requested?.id).firstOrNull;
 
     if (event == null) {
       return Scaffold(
@@ -1947,7 +1968,7 @@ class EventDetailScreen extends StatelessWidget {
                         width: 52,
                         height: 52,
                         child: VeyhoCachedImage(
-                          mediaId: '${matchingAlbum.id}_cover',
+                          mediaId: matchingAlbum.coverPhotoId,
                           url: matchingAlbum.coverPhoto,
                           eventDate: matchingAlbum.eventDate,
                           isThumbnail: true,

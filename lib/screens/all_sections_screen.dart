@@ -192,7 +192,7 @@ class AllSectionsScreen extends StatelessWidget {
         color: AppColors.primaryTeal,
         onRefresh: () async {
           if (appState.currentChild.id.isNotEmpty) {
-            await appState.fetchLiveChildData(appState.currentChild.id);
+            await appState.fetchLiveChildData(appState.currentChild.id, force: true);
           }
         },
         child: ListView.builder(

@@ -1585,7 +1585,7 @@ class AppState extends ChangeNotifier {
         }
         notifyListeners();
         if (wasMustChangePassword) {
-          fetchLiveProfile(silent: true);
+          await fetchLiveProfile(silent: true);
         }
         return {'success': true};
       }

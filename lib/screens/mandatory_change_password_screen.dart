@@ -54,7 +54,7 @@ class _MandatoryChangePasswordScreenState extends State<MandatoryChangePasswordS
     if (currentPassword.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter your current or default password'),
+          content: Text('Please enter your temporary password'),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
         ),
@@ -219,9 +219,9 @@ class _MandatoryChangePasswordScreenState extends State<MandatoryChangePasswordS
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Current / Default Password field
+                      // Temporary Password field
                       const Text(
-                        'Current / Default Password',
+                        'Temporary Password',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -247,7 +247,7 @@ class _MandatoryChangePasswordScreenState extends State<MandatoryChangePasswordS
                               });
                             },
                           ),
-                          hintText: 'Enter current or default password',
+                          hintText: 'Enter temporary password',
                           hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
                           filled: true,
                           fillColor: AppColors.background,

@@ -262,6 +262,8 @@ class _PublishedResultsState extends State<PublishedResults> {
                           widget.currentGrade)
                         sheet.section,
                       '${t("published")} · ${DateFormatter.formatDisplayDate(sheet.publishedAt)}',
+                      if (sheet.revisedAt != null)
+                        'Revised ${DateFormatter.formatDisplayDate(sheet.revisedAt!.toLocal())} at ${TimeOfDay.fromDateTime(sheet.revisedAt!.toLocal()).format(context)}',
                     ].join('\n'),
                     style: const TextStyle(
                       color: AppColors.textMuted,

@@ -732,6 +732,12 @@ class _FeesScreenState extends State<FeesScreen> {
                       ),
                     ),
                   ),
+                  if ((row['lateFeeAmount'] ?? 0) > 0)
+                    _buildAmountRow(
+                      'feeLateIncluded'.tr(),
+                      _formatInr(row['lateFeeAmount']),
+                      AppColors.error,
+                    ),
                   if ((row['pendingAmount'] ?? 0) > 0)
                     _buildAmountRow(
                       'feeClearance'.tr(),
@@ -788,6 +794,9 @@ class _FeesScreenState extends State<FeesScreen> {
   Widget _buildInstallmentCard(Installment item) {
     final inst = item.row;
     final expanded = _expanded == inst['id'];
+    final lateFees = (inst['lateFees'] as List? ?? const []).whereType<FeeRow>();
+    final discount = inst['concessionAmount'] ?? 0;
+    final lateAmount = inst['lateFeeAmount'] ?? 0;
     final color = switch (item.state) {
       InstallmentState.overdue => AppColors.error,
       InstallmentState.today || InstallmentState.partial => AppColors.warning,
@@ -868,13 +877,32 @@ class _FeesScreenState extends State<FeesScreen> {
             _arrow(expanded),
           ],
         ),
+        if (!expanded && lateAmount > 0)
+          _buildAmountRow(
+            'feeLateIncluded'.tr(),
+            _formatInr(lateAmount),
+            AppColors.error,
+          ),
         if (expanded) ...[
           const Divider(color: AppColors.border),
           _buildAmountRow(
             'feeInstallmentAmount'.tr(),
-            _formatInr(inst['netAmount']),
+            _formatInr(inst['baseAmount'] ?? inst['netAmount']),
             AppColors.textMain,
           ),
+          if (discount > 0)
+            _buildAmountRow(
+              'feeDiscountApplied'.tr(),
+              '-${_formatInr(discount)}',
+              AppColors.success,
+            ),
+          for (final fee in lateFees) _lateFeeDetail(fee),
+          if (discount > 0 || lateFees.isNotEmpty)
+            _buildAmountRow(
+              'feeNetTotal'.tr(),
+              _formatInr(inst['netAmount']),
+              AppColors.textMain,
+            ),
           _buildAmountRow(
             'feePaidAmount'.tr(),
             _formatInr(inst['paidAmount']),
@@ -893,6 +921,42 @@ class _FeesScreenState extends State<FeesScreen> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _lateFeeDetail(FeeRow fee) {
+    final waived = fee['status'] == 'waived';
+    final label = waived
+        ? 'feeLateWaived'
+        : fee['automatic'] == true ? 'feeLateAuto' : 'feeLateManual';
+    final notes = [
+      if (fee['graceEnd'] != null)
+        'feeLateGrace'.tr(args: [_formatDate(fee['graceEnd'])]),
+      if (fee['annualRate'] != null && fee['days'] != null)
+        'feeLateRate'.tr(args: [
+          fee['annualRate'].toString(),
+          fee['days'].toString(),
+        ]),
+      if (fee['through'] != null)
+        'feeLateThrough'.tr(args: [_formatDate(fee['through'])]),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildAmountRow(
+            label.tr(),
+            _formatInr(fee['amount']),
+            waived ? AppColors.success : AppColors.error,
+          ),
+          if (notes.isNotEmpty)
+            Text(
+              notes.join(' \u00b7 '),
+              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+        ],
+      ),
     );
   }
 

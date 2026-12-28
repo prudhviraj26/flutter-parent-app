@@ -358,7 +358,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
                           ),
                           content: const Text(
-                            'Please contact your school office to reset your parent password.\n\nOnce reset by the school administrator, your password will revert to the default fixed format:\n\n• First 4 letters of your child\'s name\n• Followed by Date of Birth in DDMMYYYY\n\nExample: mana15082017\n\nYou will then be prompted to set a new password upon logging in.',
+                            'Ask your school office for a temporary password. Sign in and change it within 24 hours. If it expires, contact the school for a new one.',
                             style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.textMain),
                           ),
                           actions: [

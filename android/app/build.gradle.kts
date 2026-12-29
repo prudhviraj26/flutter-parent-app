@@ -1,4 +1,3 @@
-import java.io.FileInputStream
 import java.util.Properties
 
 plugins {
@@ -32,12 +31,12 @@ android {
 
     val keystoreProperties = Properties()
     val keystorePropertiesFile = rootProject.file("key.properties")
-    if (keystorePropertiesFile.exists()) {
-        keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    if (keystorePropertiesFile.isFile) {
+        keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (keystorePropertiesFile.isFile) {
             create("release") {
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
@@ -49,18 +48,24 @@ android {
 
     buildTypes {
         release {
-            val hasReleaseKeystore = keystorePropertiesFile.exists()
-            val isBundleTask = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
-            if (isBundleTask && !hasReleaseKeystore) {
-                throw GradleException("Missing android/key.properties. Release App Bundle (.aab) requires an upload keystore.")
-            }
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.findByName("release")
         }
     }
+}
+
+val verifyParentSigning = tasks.register("verifyParentSigning") {
+    val config = android.signingConfigs.findByName("release")
+    val keyFile = config?.storeFile
+    val complete = keyFile?.isFile == true && !keyFile.name.equals("debug.keystore", true) &&
+        !config.storePassword.isNullOrBlank() && !config.keyPassword.isNullOrBlank() &&
+        !config.keyAlias.isNullOrBlank() && !config.keyAlias.equals("androiddebugkey", true)
+    doLast {
+        check(complete) { "Parent release requires a valid upload key in android/key.properties." }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyParentSigning)
 }
 
 kotlin {

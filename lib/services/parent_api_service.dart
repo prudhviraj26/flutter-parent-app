@@ -37,6 +37,7 @@ class ParentApiService {
     ) as Map<String, dynamic>;
     return (
       year: data['year'] as String?,
+      timetables: ((data['timetables'] as List?) ?? []).cast<Map<String,dynamic>>(),
       results: (data['results'] as List).cast<Map<String, dynamic>>().map(Marksheet.fromJson).toList(),
     );
   }

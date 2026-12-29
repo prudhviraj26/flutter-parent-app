@@ -66,7 +66,7 @@ Widget page(String id, Future<List<Marksheet>> Function(String) load) =>
       home: Scaffold(
         body: PublishedResults(
           studentId: id,
-          load: (id) async => (year: '2026-27', timetables: <Map<String,dynamic>>[], results: await load(id)),
+          load: (id) async => (year: '2026-27', results: await load(id)),
           translate: (s) => s,
         ),
       ),
@@ -112,9 +112,9 @@ void main() {
             load: (_) async {
               if (family.yearRevision == 0) {
                 await gate.future;
-                return (year: '2026-27', timetables: <Map<String,dynamic>>[], results: [sheet('Old')]);
+                return (year: '2026-27', results: [sheet('Old')]);
               }
-              return (year: '2027-28', timetables: <Map<String,dynamic>>[], results: [sheet('New')]);
+              return (year: '2027-28', results: [sheet('New')]);
             },
           ),
         ),
@@ -141,7 +141,7 @@ void main() {
           home: ExamResultsScreen(
             load: (id) async {
               expect(id, 'Dhruv Singh');
-              return (year: '2026-27', timetables: <Map<String,dynamic>>[], results: [sheet('Exam ${++loads}')]);
+              return (year: '2026-27', results: [sheet('Exam ${++loads}')]);
             },
           ),
         ),
@@ -185,7 +185,7 @@ void main() {
         value: family,
         child: MaterialApp(
           home: ExamResultsScreen(
-            load: (_) async => (year: '2027-28', timetables: <Map<String,dynamic>>[], results: <Marksheet>[]),
+            load: (_) async => (year: '2027-28', results: <Marksheet>[]),
           ),
         ),
       ),

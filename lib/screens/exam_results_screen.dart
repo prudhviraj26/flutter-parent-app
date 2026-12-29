@@ -136,7 +136,6 @@ class PublishedResults extends StatefulWidget {
 
 class _PublishedResultsState extends State<PublishedResults> {
   List<Marksheet> sheets = [];
-  List<Map<String, dynamic>> timetables = [];
   bool loading = true, failed = false, denied = false;
   int request = 0;
 
@@ -180,7 +179,6 @@ class _PublishedResultsState extends State<PublishedResults> {
       if (!mounted || current != request) return;
       setState(() {
         sheets = results.results;
-        timetables = results.timetables;
         loading = false;
       });
       widget.onYear?.call(results.year);
@@ -209,21 +207,6 @@ class _PublishedResultsState extends State<PublishedResults> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          if (!failed)
-            for (final table in timetables)
-              Card(child: ExpansionTile(
-                title: Text("Timetable / ${table['name']}"),
-                subtitle: Text("${table['section']} / IST"),
-                children: [
-                  for (final slot in table['slots'] as List)
-                    ListTile(
-                      title: Text(slot['name']),
-                      subtitle: Text("${(slot['date'] as String).split('-').reversed.join('-')}   ${slot['start']} - ${slot['end']}"),
-                    ),
-                  if ((table['instructions'] ?? '').isNotEmpty)
-                    Padding(padding: const EdgeInsets.all(12), child: Text(table['instructions'])),
-                ],
-              )),
           if (failed)
             TextButton.icon(
               onPressed: refresh,
@@ -297,11 +280,8 @@ class _PublishedResultsState extends State<PublishedResults> {
                             : m.maximum == null
                             ? m.value
                             : '${m.value} / ${m.maximum}',
-                        failed: m.failed || m.belowPass,
-                    note: m.summary.isNotEmpty ? m.summary : m.belowPass ? t('resultBelowPass') : null,
+                        note: m.belowPass ? t('resultBelowPass') : null,
                       ),
-                    if (sheet.summary.isNotEmpty)
-                      _row('Result', sheet.summary, header: true),
                     if (sheet.total != null)
                       _row(t('resultTotal'), sheet.total!, header: true)
                     else if (sheet.subjects.any(
@@ -326,7 +306,7 @@ class _PublishedResultsState extends State<PublishedResults> {
     );
   }
 
-  Widget _row(String label, String value, {bool header = false, String? note, bool failed = false}) {
+  Widget _row(String label, String value, {bool header = false, String? note}) {
     final style = TextStyle(
       fontSize: 14,
       fontWeight: header ? FontWeight.w700 : FontWeight.w500,
@@ -354,9 +334,9 @@ class _PublishedResultsState extends State<PublishedResults> {
                   Text(
                     note,
                     textAlign: TextAlign.end,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 12,
-                      color: failed ? AppColors.error : AppColors.textMuted,
+                      color: AppColors.error,
                     ),
                   ),
               ],

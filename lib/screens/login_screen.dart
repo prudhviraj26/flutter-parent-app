@@ -358,7 +358,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
                           ),
                           content: const Text(
-                            'Ask your school office for a temporary password. Sign in and change it within 24 hours. If it expires, contact the school for a new one.',
+                            'For first sign-in or after a school reset, use the first four lowercase letters of the first admitted linked child\'s first name, adding x if needed, followed by their date of birth (DDMMYYYY). Example: Ria, 09 April 2018 = riax09042018. Change it at sign-in. For a forgotten password, ask the school to reset it.',
                             style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.textMain),
                           ),
                           actions: [

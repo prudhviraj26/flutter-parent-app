@@ -442,6 +442,10 @@ class NotificationNavigationService {
     if (!appState.loggedIn) return;
     final owner = appState.session;
     final targeted = studentId != null && studentId.isNotEmpty;
+    if (targeted && appState.resolveChildId(studentId) == null) {
+      await appState.fetchLiveProfile(silent: true);
+      if (!appState.loggedIn || appState.session != owner) return;
+    }
     final childId = targeted ? appState.resolveChildId(studentId) : appState.currentChild.id;
     if (childId == null) return;
     bool stillSelected() => appState.loggedIn && owner == appState.session &&

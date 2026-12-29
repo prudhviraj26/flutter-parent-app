@@ -28,57 +28,47 @@ class ChildSwitcher extends StatelessWidget {
         ],
       ),
       padding: const EdgeInsets.all(8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: children.map((child) {
-          final isSelected = child.id == currentChild.id;
-          return Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () {
-                appState.setCurrentChild(child);
-                onClose();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Switched to ${child.name}'),
-                    behavior: SnackBarBehavior.floating,
-                    backgroundColor: AppColors.primaryTeal,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.36),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(children: [
+              const Expanded(child: Text('Switch student', style: TextStyle(fontWeight: FontWeight.w600))),
+              IconButton(tooltip: 'Refresh students', icon: const Icon(Icons.refresh, size: 20),
+                onPressed: () => appState.fetchLiveProfile(silent: true)),
+              IconButton(tooltip: 'Close', icon: const Icon(Icons.close, size: 20), onPressed: onClose),
+            ]),
+            if (appState.profileIssue != null)
+              const Text('Unable to refresh. Showing the last available list.')
+            else if (children.isEmpty)
+              const Text('No linked students. Contact your school office.'),
+            for (final child in children)
+              Material(
+                borderRadius: BorderRadius.circular(12),
+                color: child.id == currentChild.id
+                    ? AppColors.primaryTeal.withValues(alpha: 0.1) : Colors.transparent,
+                child: ListTile(
+                  selected: child.id == currentChild.id,
+                  selectedColor: AppColors.primaryTeal,
+                  leading: CircleAvatar(
+                    backgroundImage: appState.childAvatarBytesFor(child.id) == null
+                        ? null : MemoryImage(appState.childAvatarBytesFor(child.id)!),
+                    child: appState.childAvatarBytesFor(child.id) == null
+                        ? Text(child.name.isEmpty ? 'S' : child.name.substring(0, 1)) : null,
                   ),
-                );
-              },
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: isSelected ? AppColors.primaryTeal.withValues(alpha: 0.1) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      child.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textMain,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      child.grade,
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+                  title: Text(child.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text([child.grade, if (child.enrollmentNo.isNotEmpty) 'GR ${child.enrollmentNo}']
+                      .where((s) => s.trim().isNotEmpty).join(' / ')),
+                  trailing: child.id == currentChild.id ? const Icon(Icons.check, color: AppColors.primaryTeal) : null,
+                  onTap: () {
+                    if (child.id != currentChild.id) appState.setCurrentChild(child);
+                    onClose();
+                  },
                 ),
               ),
-            ),
-          );
-        }).toList(),
+          ],
+        ),
       ),
     );
   }

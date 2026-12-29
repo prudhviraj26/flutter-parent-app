@@ -1215,6 +1215,20 @@ void main() {
     },
   );
 
+  scenario('a newly linked student becomes selectable without a second login', (s, api) async {
+    api.children = ['A'];
+    await s.fetchLiveProfile(silent: true);
+    expect(s.children.map((c) => c.id), ['A']);
+    api.children = ['A', 'B'];
+    await s.fetchLiveProfile(silent: true);
+    expect(s.children.map((c) => c.id), ['A', 'B']);
+    expect(s.currentChild.id, 'A');
+    await s.switchToChildById('B');
+    expect(s.currentChild.id, 'B');
+    await s.fetchLiveProfile(silent: true);
+    expect(s.currentChild.id, 'B');
+  });
+
   scenario(
     'unlinked targets rejected and profile removal clears the selection',
     (s, api) async {

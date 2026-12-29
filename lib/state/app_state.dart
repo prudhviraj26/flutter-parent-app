@@ -782,6 +782,7 @@ class AppState extends ChangeNotifier {
 
       if (profile['children'] is List) {
         final selectedId = _currentChild?.id ?? _prefs?.getString('veyho_active_child_id');
+        final previousIds = _children.map((child) => child.id).toSet();
         final List childrenList = profile['children'];
         _children = childrenList.map<Child>((c) {
           final String dobFormatted = DateFormatter.formatDisplayDate(
@@ -800,7 +801,7 @@ class AppState extends ChangeNotifier {
             id: c['id'].toString(),
             name: c['fullName'] ?? '${c['firstName']} ${c['lastName']}',
             grade: '${c['className']} ${c['sectionName']}'.trim(),
-            enrollmentNo: c['grNumber']?.toString() ?? '1001',
+            enrollmentNo: c['grNumber']?.toString() ?? '',
             dob: dobFormatted,
             gender: c['gender'] ?? 'Male',
             apaarId: c['apaarId']?.toString() ?? '—',
@@ -813,6 +814,24 @@ class AppState extends ChangeNotifier {
         final idx = _children.indexWhere((c) => c.id == selectedId);
         _currentChild = _children.isEmpty ? null : _children[idx < 0 ? 0 : idx];
         final linkedIds = _children.map((c) => c.id).toSet();
+        final removed = previousIds.difference(linkedIds);
+        if (removed.isNotEmpty) {
+          _feeTileCache.clear();
+          final owner = _feedStore?.owner;
+          for (final id in removed) {
+            _childAvatars.remove(id);
+            _childAvatarBytes.remove(id);
+            _teachersDb.remove(id);
+            _eventsDb.remove(id);
+            _booksDb.remove(id);
+            _feedRequests.remove(id);
+            if (owner != null) {
+              await _prefs?.remove('veyho_${owner}_child_avatar_$id');
+              await _prefs?.remove('veyho_${owner}_child_avatar_path_$id');
+              if (request != _profileRequest) return;
+            }
+          }
+        }
         _childAlbumsDb.removeWhere((id, _) => !linkedIds.contains(id));
         _images.removeWhere((id, _) => !linkedIds.contains(id));
         _documents.removeWhere((id, _) => !linkedIds.contains(id));
@@ -831,6 +850,7 @@ class AppState extends ChangeNotifier {
         _lastChildSyncTimes.removeWhere((id, _) => !linkedIds.contains(id));
         _outsideYear.removeWhere((key, _) => !linkedIds.contains(key.$1));
         _feeds.removeWhere((id, _) => !linkedIds.contains(id));
+        notifyListeners();
         try {
           await _feedStore?.prune(linkedIds, () => request == _profileRequest);
         } catch (_) {
@@ -1508,7 +1528,7 @@ class AppState extends ChangeNotifier {
                   id: c['id'].toString(),
                   name: c['fullName'] ?? '${c['firstName']} ${c['lastName']}',
                   grade: '${c['className']} ${c['sectionName']}'.trim(),
-                  enrollmentNo: c['grNumber']?.toString() ?? '1001',
+                  enrollmentNo: c['grNumber']?.toString() ?? '',
                   dob: dobFormatted,
                   gender: c['gender'] ?? 'Male',
                   apaarId: c['apaarId']?.toString() ?? '—',

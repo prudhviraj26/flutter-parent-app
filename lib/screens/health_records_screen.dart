@@ -103,6 +103,7 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
                   setState(() {
                     _showChildDropdown = !_showChildDropdown;
                   });
+                  if (_showChildDropdown) appState.fetchLiveProfile(silent: true);
                 },
               ),
             ),

@@ -48,7 +48,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (appState.loggedIn) {
         debugPrint('[AppLifecycle] Resumed from background -> auto-syncing live parent data');
         appState.fetchAcademicYearsAndHolidays(silent: true);
-        appState.syncLiveData();
+        appState.fetchLiveProfile(silent: true);
         NotificationNavigationService.syncTokenIfNeeded();
       }
     }
@@ -169,6 +169,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         setState(() {
                                           _showChildDropdown = !_showChildDropdown;
                                         });
+                                        if (_showChildDropdown) appState.fetchLiveProfile(silent: true);
                                       },
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

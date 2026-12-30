@@ -1747,8 +1747,10 @@ class AppState extends ChangeNotifier {
         final dayNum = dateStr.split('-').last.replaceAll(RegExp(r'^0'), '');
         final s = (r['status'] ?? '').toString().toLowerCase();
 
-        String charStatus = 'P';
-        if (s == 'absent') {
+        String charStatus = '-';
+        if (s == 'present') {
+          charStatus = 'P';
+        } else if (s == 'absent') {
           charStatus = 'A';
         } else if (s == 'late') {
           charStatus = 'L';
@@ -1798,9 +1800,7 @@ class AppState extends ChangeNotifier {
     final late = (summary['late'] as num?)?.toInt() ?? 0;
     final halfDay = (summary['halfDay'] as num?)?.toInt() ?? 0;
     final totalWorkingDays = (summary['totalWorkingDays'] as num?)?.toInt() ?? (present + absent + late + halfDay);
-    final percentage = (summary['attendancePercentage'] as num?)?.toInt() ?? (
-      totalWorkingDays > 0 ? (((present + late + halfDay * 0.5) / totalWorkingDays) * 100).round() : 100
-    );
+    final percentage = (summary['attendancePercentage'] as num?)?.toInt();
 
     final monthName = DateFormat('MMMM yyyy').format(DateTime(targetYear, targetMonth));
 

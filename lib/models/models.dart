@@ -1090,17 +1090,17 @@ class AttendanceCalendarDay {
     String? reason,
     String? notes,
     this.date,
-  })  : _status = status ?? 'P',
+  })  : _status = status ?? '-',
         _reason = reason ?? '',
         _notes = notes ?? '';
 
-  String get status => _status ?? 'P';
+  String get status => _status ?? '-';
   String get reason => _reason ?? '';
   String get notes => _notes ?? '';
 
   factory AttendanceCalendarDay.fromJson(Map<String, dynamic> json) {
     return AttendanceCalendarDay(
-      status: json['status'] as String? ?? 'P',
+      status: json['status'] as String? ?? '-',
       reason: json['reason'] as String? ?? '',
       notes: json['notes'] as String? ?? '',
       date: json['date'] != null ? DateTime.tryParse(json['date'].toString()) : null,
@@ -1143,7 +1143,7 @@ class AttendanceSummary {
         _holiday = holiday ?? 0,
         _weekend = weekend ?? 4,
         _totalWorkingDays = totalWorkingDays ?? ((present ?? 0) + (absent ?? 0) + (late ?? 0) + (halfDay ?? 0)),
-        _attendancePercentage = attendancePercentage ?? 100;
+        _attendancePercentage = totalWorkingDays == 0 ? null : attendancePercentage;
 
   int get present => _present ?? 0;
   int get absent => _absent ?? 0;
@@ -1153,13 +1153,10 @@ class AttendanceSummary {
   int get weekend => _weekend ?? 4;
   int get totalWorkingDays =>
       _totalWorkingDays ?? (present + absent + late + halfDay);
-  int get attendancePercentage {
+  int? get attendancePercentage {
+    if (totalWorkingDays == 0) return null;
     if (_attendancePercentage != null) return _attendancePercentage;
-    final total = totalWorkingDays;
-    if (total > 0) {
-      return (((present + late + halfDay * 0.5) / total) * 100).round();
-    }
-    return 100;
+    return (((present + late + halfDay * 0.5) / totalWorkingDays) * 100).round();
   }
 
   factory AttendanceSummary.fromJson(Map<String, dynamic> json) {
@@ -1170,9 +1167,7 @@ class AttendanceSummary {
     final holiday = (json['holiday'] as num?)?.toInt() ?? 0;
     final weekend = (json['weekend'] as num?)?.toInt() ?? 4;
     final totalWorkingDays = (json['totalWorkingDays'] as num?)?.toInt() ?? (present + absent + late + halfDay);
-    final percentage = (json['attendancePercentage'] as num?)?.toInt() ?? (
-      totalWorkingDays > 0 ? (((present + late + halfDay * 0.5) / totalWorkingDays) * 100).round() : 100
-    );
+    final percentage = (json['attendancePercentage'] as num?)?.toInt();
 
     return AttendanceSummary(
       present: present,

@@ -147,7 +147,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       case 'W':
         return 'Weekend';
       default:
-        return 'Unmarked';
+        return 'Not marked';
     }
   }
 
@@ -361,15 +361,18 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       color: _getStatusBadgeColor(status),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      status == 'P'
-                          ? 'Attended all scheduled classes'
-                          : status == 'W'
-                              ? 'Weekly school holiday'
-                              : 'Status recorded by school administration',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textMuted,
+                    Flexible(
+                      child: Text(
+                        switch (status) {
+                          '-' => 'Attendance has not been marked',
+                          'P' => 'Attended all scheduled classes',
+                          'W' => 'Weekly school holiday',
+                          _ => 'Status recorded by school administration',
+                        },
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textMuted,
+                        ),
                       ),
                     ),
                   ],
@@ -608,7 +611,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               ),
               const SizedBox(height: 16),
 
-              // 4 Stats Chips: PRESENT, ABSENT, HALF DAY / LATE, HOLIDAYS
+              // Keep late arrivals separate from half days.
               Row(
                 children: [
                   _buildStatChip(
@@ -629,7 +632,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   const SizedBox(width: 8),
                   _buildStatChip(
                     label: 'halfDay'.tr(),
-                    value: '${attendance.summary.halfDay + attendance.summary.late}',
+                    value: '${attendance.summary.halfDay}',
                     bg: const Color(0xFFFFF3E0),
                     text: const Color(0xFFEA580C),
                     border: const Color(0xFFFFE0B2),
@@ -644,6 +647,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   ),
                 ],
               ),
+              if (attendance.summary.late > 0) ...[
+                const SizedBox(height: 8),
+                Text('Late arrivals: ${attendance.summary.late}'),
+              ],
               const SizedBox(height: 16),
 
               // Calendar Grid Container
@@ -796,7 +803,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               ),
               const SizedBox(height: 20),
 
-              // Summary & Progress Card (Concise Teacher Duty Diary style)
+              if (attendance.summary.totalWorkingDays == 0)
+                const Text('Monthly attendance: Not marked')
+              else
               Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -832,7 +841,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Present for ${attendance.summary.present} out of ${attendance.summary.totalWorkingDays} working days',
+                            'Working days marked: ${attendance.summary.totalWorkingDays}',
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
@@ -884,7 +893,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     ],
                   ),
                 )
-              else
+              else if (attendance.summary.present > 0 &&
+                  attendance.summary.present == attendance.summary.totalWorkingDays)
                 Container(
                   decoration: BoxDecoration(
                     color: const Color(0xFFF0FDF4),

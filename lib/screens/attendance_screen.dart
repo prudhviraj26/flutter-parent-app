@@ -628,14 +628,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   ),
                   const SizedBox(width: 8),
                   _buildStatChip(
-                    label: 'halfDay'.tr(),
-                    value: '${attendance.summary.halfDay + attendance.summary.late}',
-                    bg: const Color(0xFFFFF3E0),
-                    text: const Color(0xFFEA580C),
-                    border: const Color(0xFFFFE0B2),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildStatChip(
                     label: 'holiday'.tr(),
                     value: '${attendance.summary.holiday}',
                     bg: const Color(0xFFF3E8FF),
@@ -832,7 +824,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Present for ${attendance.summary.present} out of ${attendance.summary.totalWorkingDays} working days',
+                            'Present for ${attendance.summary.present} out of ${attendance.summary.present + attendance.summary.absent} marked days',
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
@@ -841,7 +833,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Monthly attendance: ${attendance.summary.attendancePercentage}%',
+                            attendance.summary.attendancePercentage == null
+                                ? 'Monthly attendance: N/A'
+                                : 'Monthly attendance: ${attendance.summary.attendancePercentage!.toStringAsFixed(1)}%',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textMuted,

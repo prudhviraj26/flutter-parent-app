@@ -1798,9 +1798,7 @@ class AppState extends ChangeNotifier {
     final late = (summary['late'] as num?)?.toInt() ?? 0;
     final halfDay = (summary['halfDay'] as num?)?.toInt() ?? 0;
     final totalWorkingDays = (summary['totalWorkingDays'] as num?)?.toInt() ?? (present + absent + late + halfDay);
-    final percentage = (summary['attendancePercentage'] as num?)?.toInt() ?? (
-      totalWorkingDays > 0 ? (((present + late + halfDay * 0.5) / totalWorkingDays) * 100).round() : 100
-    );
+    final percentage = summary['attendancePercentage'] as num?;
 
     final monthName = DateFormat('MMMM yyyy').format(DateTime(targetYear, targetMonth));
 
